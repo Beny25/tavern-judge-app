@@ -110,6 +110,11 @@ const ID: Record<string, string> = {
   'What was it for? Pick a template above or write your own.': 'Untuk apa? Pilih template di atas atau tulis sendiri.',
   'Still required:': 'Masih wajib diisi:', 'Amount': 'Jumlah', 'Date': 'Tanggal', 'Description': 'Deskripsi',
   'Evidence text is composed from the receipt details above.': 'Teks bukti disusun dari detail struk di atas.',
+  '📅 Date & amount details': '📅 Detail tanggal & jumlah',
+  'Fill these once — the [date] and [amount] blanks in the evidence text fill themselves, and stay filled when you switch templates. You can still edit the text directly.': 'Isi sekali di sini — blank [tanggal] dan [jumlah] di teks bukti terisi otomatis, dan tetap terisi saat ganti template. Teksnya tetap bisa diedit langsung.',
+  'Auto-filled today, change if it happened another day': 'Otomatis hari ini, ubah kalau kejadian hari lain',
+  'fill the': 'isi kolom',
+  'field above and the evidence text fills itself — or replace the bracket directly in the text.': 'di atas, teks bukti terisi otomatis — atau ganti kurung sikunya langsung di teks.',
   'Tavern Judge tour': 'Tur Tavern Judge',
 }
 export const tr = (lang: Lang, en: string) => (lang === 'id' ? ID[en] || en : en)

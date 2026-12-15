@@ -4,7 +4,7 @@ import { studionet } from 'genlayer-js/chains'
 import { tr, TOUR_ID, HOW_ID, LIMITS_ID, CATEGORIES_ID, CLAIM_TEMPLATES_ID, EVIDENCE_TEMPLATES_ID, HOW_EN, LIMITS_EN, type Lang } from './i18n'
 import { descriptionOptions } from './descriptionTemplates'
 import { createTavernMusic, type TavernMusic } from './music'
-import { findPlaceholders, missingReceiptFields, composeReceiptEvidence, type ReceiptFields } from './validation'
+import { findPlaceholders, missingReceiptFields, composeReceiptEvidence, fillEvidenceBlanks, syncEvidenceField, blankFieldFor, emptyAutoFills, todayLocalISO, type ReceiptFields, type AutoFills, type FillField } from './validation'
 
 const CONTRACT = '0xC36C71F726D45a9edd08B45aE1174f2b7D07c8a9' as const // v3 casual+public+direct; v2 archive 0xF19aCfB5B11E4f8d370d0aff58C42a45743F2486, v1 0xC8eFc9b29438CE4574136447d5366CFd109435a2
 const ZERO = '0x0000000000000000000000000000000000000000'
@@ -548,10 +548,10 @@ const EVIDENCE_TEMPLATES = [
   { id: 'witness', label: 'Witnesses', text: 'People who saw this happen: [names / handles]. What they saw: [short summary].' },
   { id: 'other', label: '✍️ Other — write my own', text: '' },
 ]
-function PlaceholderError({ lang, text }: any) {
+function PlaceholderError({ lang, text, hint }: any) {
   const tokens = findPlaceholders(text || '')
   if (!tokens.length) return null
-  return <p className="errorText" role="alert">⛔ {tr(lang, 'Template blanks still unfilled:')} <b>{tokens.join(', ')}</b> — {tr(lang, 'replace each bracket with the real detail before sending.')}</p>
+  return <p className="errorText" role="alert">⛔ {tr(lang, 'Template blanks still unfilled:')} <b>{tokens.join(', ')}</b> — {hint || tr(lang, 'replace each bracket with the real detail before sending.')}</p>
 }
 function TemplatePicker({ label, options, value, onPick, lang }: any) {
   return (
@@ -568,7 +568,11 @@ function OpenCase({ account, connect, busy, write, done, initialMode, lang }: an
   const [mode, setMode] = useState<'casual' | 'public' | 'named'>(initialMode || 'casual')
   const [f, setF] = useState({ opponent: '', title: '', claim: '', evidence: '', stake: '1', window: '86400' })
   const [tpl, setTpl] = useState({ category: '', claim: '', evidence: '' })
-  const [receipt, setReceipt] = useState<ReceiptFields>({ amount: '', date: '', reference: '', description: '' })
+  // Date defaults to today (the day it happened / case is opened) and
+  // stays editable; amount/date/reference survive template changes and
+  // auto-fill the matching blanks in the evidence text.
+  const [receipt, setReceipt] = useState<ReceiptFields>({ amount: '', date: todayLocalISO(), reference: '', description: '' })
+  const autoRef = useRef<AutoFills>(emptyAutoFills())
   const [descTpl, setDescTpl] = useState('')
   const structured = tpl.evidence === 'receipt'
   // Description options follow the chosen case template (category + claim).
@@ -577,14 +581,20 @@ function OpenCase({ account, connect, busy, write, done, initialMode, lang }: an
   const claimTpls = CLAIM_TEMPLATES.map(c => lang==='id' && CLAIM_TEMPLATES_ID[c.id] ? { ...c, ...CLAIM_TEMPLATES_ID[c.id] } : c)
   const evTpls = EVIDENCE_TEMPLATES.map(c => lang==='id' && EVIDENCE_TEMPLATES_ID[c.id] ? { ...c, ...EVIDENCE_TEMPLATES_ID[c.id] } : c)
   // Changing category / claim / evidence template resets the evidence
-  // description: options swap to the new case template and no text
-  // carries over from the previous case.
+  // description: options swap to the new case template and no description
+  // text carries over from the previous case. Amount, date and reference
+  // are NOT wiped — they re-fill the new template's blanks immediately.
   const clearedReceipt = () => ({ ...receipt, description: '' })
+  const templateEvidence = (text: string, fields: ReceiptFields) => {
+    const filled = fillEvidenceBlanks(text, fields)
+    autoRef.current = filled.auto
+    return filled.text
+  }
   const pickCategory = (id: string) => {
     setTpl({ ...tpl, category: id }); setDescTpl('')
     const next = clearedReceipt(); setReceipt(next)
     const c = cats.find(x => x.id === id)
-    if (c && id !== 'other') setF(prev => ({ ...prev, title: c.title, claim: c.claim, evidence: structured ? composeReceiptEvidence(next, lang) : c.evidence }))
+    if (c && id !== 'other') setF(prev => ({ ...prev, title: c.title, claim: c.claim, evidence: structured ? composeReceiptEvidence(next, lang) : templateEvidence(c.evidence, next) }))
     else if (structured) setF(prev => ({ ...prev, evidence: composeReceiptEvidence(next, lang) }))
   }
   const pickClaim = (id: string) => {
@@ -596,12 +606,25 @@ function OpenCase({ account, connect, busy, write, done, initialMode, lang }: an
   const pickEvidence = (id: string) => {
     setTpl({ ...tpl, evidence: id }); setDescTpl('')
     const next = clearedReceipt(); setReceipt(next)
-    if (id === 'receipt') { setF(prev => ({ ...prev, evidence: composeReceiptEvidence(next, lang) })); return }
-    const c = evTpls.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, evidence: c.text }))
+    if (id === 'receipt') { autoRef.current = emptyAutoFills(); setF(prev => ({ ...prev, evidence: composeReceiptEvidence(next, lang) })); return }
+    const c = evTpls.find(x => x.id === id)
+    if (c && id !== 'other') setF(prev => ({ ...prev, evidence: templateEvidence(c.text, next) }))
+    else setF(prev => ({ ...prev, evidence: templateEvidence(prev.evidence, next) }))
   }
+  const blankToken = (k: FillField) => lang === 'id'
+    ? { amount: '[jumlah]', date: '[tanggal]', reference: '[hash atau nomor]' }[k]
+    : { amount: '[amount]', date: '[date]', reference: '[hash or number]' }[k]
   const setReceiptField = (k: keyof ReceiptFields, v: string) => {
     const next = { ...receipt, [k]: v }; setReceipt(next)
-    setF(prev => ({ ...prev, evidence: composeReceiptEvidence(next, lang) }))
+    if (structured) { setF(prev => ({ ...prev, evidence: composeReceiptEvidence(next, lang) })); return }
+    if (k === 'description') return
+    // Live-sync into the evidence text: update spots this field filled,
+    // fill remaining blanks, revert to blank if the field is cleared.
+    setF(prev => {
+      const synced = syncEvidenceField(prev.evidence, k, autoRef.current[k], v, blankToken(k))
+      autoRef.current = { ...autoRef.current, [k]: synced.auto }
+      return { ...prev, evidence: synced.text }
+    })
   }
   const pickDescription = (id: string) => {
     setDescTpl(id)
@@ -613,6 +636,13 @@ function OpenCase({ account, connect, busy, write, done, initialMode, lang }: an
   const evidenceBlanks = findPlaceholders(f.evidence)
   const receiptMissing = structured ? missingReceiptFields(receipt) : []
   const receiptBlanks = structured ? findPlaceholders([receipt.amount, receipt.reference, receipt.description].join(' ')) : []
+  // Guard distinguishes a structured field left empty (fill the field
+  // above, text fills itself) from a text blank to edit by hand.
+  const blankFields = [...new Set(evidenceBlanks.map(blankFieldFor).filter(Boolean))] as FillField[]
+  const emptyBlankFields = blankFields.filter(k => !receipt[k].trim())
+  const evidenceHint = emptyBlankFields.length
+    ? `${t('fill the')} ${emptyBlankFields.map(k => t(k === 'amount' ? 'Amount' : k === 'date' ? 'Date' : 'Transaction reference (optional)')).join(' + ')} ${t('field above and the evidence text fills itself — or replace the bracket directly in the text.')}`
+    : undefined
   const formBlocked = titleBlanks.length > 0 || claimBlanks.length > 0 || evidenceBlanks.length > 0 || receiptMissing.length > 0 || receiptBlanks.length > 0
   const set = (k: string, v: string) => setF({ ...f, [k]: v })
   const casual = mode === 'casual'
@@ -662,24 +692,26 @@ function OpenCase({ account, connect, busy, write, done, initialMode, lang }: an
       <PlaceholderError lang={lang} text={f.title} />
       <label>{t('Your claim')} <span>{f.claim.length}/1000</span><textarea className={claimBlanks.length ? 'fieldError' : ''} aria-invalid={claimBlanks.length > 0} value={f.claim} maxLength={1000} rows={3} onChange={e => set('claim', e.target.value)} placeholder={t('State what happened and what you are owed — any language 🌍')} /></label>
       <PlaceholderError lang={lang} text={f.claim} />
-      {structured && (
-        <div className="templateBox">
-          <h3>{t('🧾 Receipt details')}</h3>
-          <p className="muted">{t('Amount and date are required. Transaction reference is optional — leave it empty if you do not have one.')}</p>
-          <div className="row">
-            <label>{t('Amount (required)')}<input className={!receipt.amount.trim() || findPlaceholders(receipt.amount).length ? 'fieldError' : ''} aria-invalid={!receipt.amount.trim()} value={receipt.amount} onChange={e => setReceiptField('amount', e.target.value)} placeholder={t('e.g. 1 GEN')} autoComplete="off" /></label>
-            <label>{t('Date (required)')}<input className={!receipt.date.trim() ? 'fieldError' : ''} aria-invalid={!receipt.date.trim()} type="date" value={receipt.date} onChange={e => setReceiptField('date', e.target.value)} /></label>
-          </div>
-          <label>{t('Transaction reference (optional)')}<input className={findPlaceholders(receipt.reference).length ? 'fieldError' : ''} value={receipt.reference} onChange={e => setReceiptField('reference', e.target.value)} placeholder={t('Hash or receipt number — optional')} autoComplete="off" /></label>
+      <div className="templateBox">
+        <h3>{t(structured ? '🧾 Receipt details' : '📅 Date & amount details')}</h3>
+        <p className="muted">{t(structured
+          ? 'Amount and date are required. Transaction reference is optional — leave it empty if you do not have one.'
+          : 'Fill these once — the [date] and [amount] blanks in the evidence text fill themselves, and stay filled when you switch templates. You can still edit the text directly.')}</p>
+        <div className="row">
+          <label>{t(structured ? 'Amount (required)' : 'Amount')}<input className={(structured && !receipt.amount.trim()) || emptyBlankFields.includes('amount') || findPlaceholders(receipt.amount).length ? 'fieldError' : ''} aria-invalid={(structured && !receipt.amount.trim()) || emptyBlankFields.includes('amount')} value={receipt.amount} onChange={e => setReceiptField('amount', e.target.value)} placeholder={t('e.g. 1 GEN')} autoComplete="off" /></label>
+          <label>{t(structured ? 'Date (required)' : 'Date')}<input className={(structured && !receipt.date.trim()) || emptyBlankFields.includes('date') ? 'fieldError' : ''} aria-invalid={(structured && !receipt.date.trim()) || emptyBlankFields.includes('date')} type="date" value={receipt.date} onChange={e => setReceiptField('date', e.target.value)} /><span className="muted">{t('Auto-filled today, change if it happened another day')}</span></label>
+        </div>
+        <label>{t('Transaction reference (optional)')}<input className={findPlaceholders(receipt.reference).length ? 'fieldError' : ''} value={receipt.reference} onChange={e => setReceiptField('reference', e.target.value)} placeholder={t('Hash or receipt number — optional')} autoComplete="off" /></label>
+        {structured && <>
           <TemplatePicker lang={lang} label={t('Description template')} options={descTpls} value={descTpl} onPick={pickDescription} />
           <label>{t('Description (required)')}<textarea className={!receipt.description.trim() || findPlaceholders(receipt.description).length ? 'fieldError' : ''} aria-invalid={!receipt.description.trim()} rows={2} maxLength={500} value={receipt.description} onChange={e => setReceiptField('description', e.target.value)} placeholder={t('What was it for? Pick a template above or write your own.')} /></label>
           {receiptMissing.length > 0 && <p className="errorText" role="alert">⛔ {t('Still required:')} <b>{receiptMissing.map(m => t(m === 'amount' ? 'Amount' : m === 'date' ? 'Date' : 'Description')).join(', ')}</b></p>}
           <PlaceholderError lang={lang} text={[receipt.amount, receipt.reference, receipt.description].join(' ')} />
-        </div>
-      )}
+        </>}
+      </div>
       <label>{t('Your evidence')} <span>{f.evidence.length}/2000 {t('· public on-chain')}</span><textarea className={evidenceBlanks.length ? 'fieldError' : ''} aria-invalid={evidenceBlanks.length > 0} value={f.evidence} maxLength={2000} rows={4} readOnly={structured} onChange={e => set('evidence', e.target.value)} placeholder={t('Receipts, timestamps, witnesses — text only, no private data.')} /></label>
       {structured && <p className="muted">{t('Evidence text is composed from the receipt details above.')}</p>}
-      <PlaceholderError lang={lang} text={f.evidence} />
+      <PlaceholderError lang={lang} text={f.evidence} hint={evidenceHint} />
       <div className="row">
         {!casual && <label>{t('Stake (GEN)')}<input value={f.stake} inputMode="decimal" onChange={e => set('stake', e.target.value)} /></label>}
         <label>{t('Response window')}<select value={f.window} onChange={e => set('window', e.target.value)}><option value="3600">{t('1 hour')}</option><option value="21600">{t('6 hours')}</option><option value="86400">{t('1 day')}</option><option value="259200">{t('3 days')}</option><option value="604800">{t('7 days')}</option></select></label>
