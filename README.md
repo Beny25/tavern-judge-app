@@ -32,8 +32,40 @@ Opening a case starts with three dropdowns:
 
 Picking one fills the title, claim, and evidence fields. Everything stays
 editable before you send it, and Other always leaves the writing to you.
-Claims and evidence can be in any language. The judge reasons back in the
-language of the claims.
+
+The evidence choices follow the case you picked. An item that arrived
+different from the listing offers item condition, the promised
+specification, delivery details, and seller communication. A refund case
+offers the refund agreement, the amount, the request date, and the seller's
+response. Payment, service, agreement, game, and shared-cost cases each
+have their own set, and Other is always there if none of them fit.
+Changing the category or template clears the old description, so text from
+a previous case never rides along into the next one.
+
+Amount and date are proper fields, not blanks to hunt for in a paragraph.
+The date starts on today, since that is when most cases get opened, and
+you can change it if the incident happened earlier. A transaction
+reference is optional. What you type in those fields lands in the evidence
+text as you type.
+
+Templates come with blanks like `[date]` and `[quote the key lines]`. A
+guard watches for them. While any bracket is still unfilled, the send
+button stays off and the message names the exact blanks left. Template
+placeholders never go on-chain as evidence.
+
+Party B gets the same help. When someone opens the accept form, the app
+reads the challenge and offers counter-claims that fit it. For an item
+dispute that means the item matched the description, the buyer changed
+their mind, a replacement was already offered, or a fair split. The
+evidence dropdown follows the counter-claim picked, with the same amount,
+date, and placeholder guard, plus Other for writing it your own way.
+
+Claims and evidence can be in any language, and the two sides do not need
+to match. Case #5 settled on 15 December 2026 with Party A claiming in
+English and Party B answering in Indonesian. The judge's reasoning
+referred to Party B's Indonesian evidence correctly, noting that the
+tracking proved delivery but not that the item matched its specification,
+and ruled for A with 68% confidence.
 
 ## Make it yours
 
