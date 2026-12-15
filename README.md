@@ -35,6 +35,21 @@ editable before you send it, and Other always leaves the writing to you.
 Claims and evidence can be in any language. The judge reasons back in the
 language of the claims.
 
+## Make it yours
+
+Three small controls sit in the header, next to the faucet button:
+
+- Language: the whole interface switches between Indonesian and English,
+  templates included. Your choice is remembered, and a first visit follows
+  your browser language.
+- Theme: a daylight notice board by day, a dark gold tavern at night. The
+  first visit follows your system setting, after that it remembers yours.
+- Music: a quiet tavern loop of plucked lute, a low warm drone, a soft
+  fireplace, and an occasional gentle chime. It is synthesized in your
+  browser, so there is no audio file to load. It starts off, because nobody
+  likes a surprise soundtrack. Turn it on once and it comes back on your
+  next visit after your first tap, and it pauses when the tab is hidden.
+
 ## Three modes
 
 | Mode | Stake | Opponent | Payout |
