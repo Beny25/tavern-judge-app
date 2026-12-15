@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from 'genlayer-js'
 import { studionet } from 'genlayer-js/chains'
 import { tr, TOUR_ID, HOW_ID, LIMITS_ID, CATEGORIES_ID, CLAIM_TEMPLATES_ID, EVIDENCE_TEMPLATES_ID, HOW_EN, LIMITS_EN, type Lang } from './i18n'
+import { createTavernMusic, type TavernMusic } from './music'
 
 const CONTRACT = '0xC36C71F726D45a9edd08B45aE1174f2b7D07c8a9' as const // v3 casual+public+direct; v2 archive 0xF19aCfB5B11E4f8d370d0aff58C42a45743F2486, v1 0xC8eFc9b29438CE4574136447d5366CFd109435a2
 const ZERO = '0x0000000000000000000000000000000000000000'
@@ -83,7 +84,7 @@ export default function App() {
     setTourOpen(false)
     try { dontShowAgain ? localStorage.setItem('tavern-judge-app:tour-hide', '1') : localStorage.removeItem('tavern-judge-app:tour-hide') } catch {}
   }
-  const musicRef = useRef<{ ctx: AudioContext; timer: number; gain: GainNode } | null>(null)
+  const musicRef = useRef<TavernMusic | null>(null)
   const providerRef = useRef<any>(null) // injected (desktop) or WalletConnect (mobile browser)
   const wcRef = useRef<any>(null)
   const noticeTimer = useRef<number | undefined>(undefined)
@@ -103,36 +104,50 @@ export default function App() {
     noticeTimer.current = window.setTimeout(() => setNotice(null), 15000)
   }
 
-  // Spooky-but-cozy tavern loop, synthesized WebAudio (midi-style plucked
-  // minor melody + low drone). Starts ONLY on the toggle tap (autoplay-safe),
-  // low volume, toggle again to stop.
+  // Tavern ambience (procedural WebAudio, see music.ts). Default OFF so
+  // first-time visitors/judges are never startled; starts only on the
+  // toggle tap. Preference persists: if it was on, it resumes on the
+  // first tap/click/keypress (autoplay policy), and pauses while the
+  // tab is hidden.
+  const startMusic = useCallback(() => {
+    if (musicRef.current) return true
+    const music = createTavernMusic()
+    if (!music) { showNotice('err', 'WebAudio not available in this browser.'); return false }
+    musicRef.current = music; setMusicOn(true); return true
+  }, [])
+  const stopMusic = useCallback(() => {
+    musicRef.current?.stop(); musicRef.current = null; setMusicOn(false)
+  }, [])
   const toggleMusic = () => {
     if (musicRef.current) {
-      window.clearInterval(musicRef.current.timer)
-      musicRef.current.gain.gain.linearRampToValueAtTime(0, musicRef.current.ctx.currentTime + 0.4)
-      const ctx = musicRef.current.ctx; setTimeout(() => ctx.close().catch(() => {}), 500)
-      musicRef.current = null; setMusicOn(false); return
+      stopMusic()
+      try { localStorage.setItem('tja:music', 'off') } catch {}
+    } else if (startMusic()) {
+      try { localStorage.setItem('tja:music', 'on') } catch {}
     }
-    const Ctx = window.AudioContext || (window as any).webkitAudioContext
-    if (!Ctx) { showNotice('err', 'WebAudio not available in this browser.'); return }
-    const ctx: AudioContext = new Ctx()
-    const gain = ctx.createGain(); gain.gain.value = 0.045; gain.connect(ctx.destination)
-    // D minor tavern tune: D F A G F E D C# D (Hz), plucked triangle + soft bass D/A
-    const melody = [293.66, 349.23, 440, 392, 349.23, 329.63, 293.66, 277.18, 293.66, 0, 349.23, 293.66]
-    const bass = [73.42, 0, 110, 0, 73.42, 0, 98, 0, 73.42, 0, 110, 0]
-    let step = 0
-    const pluck = (freq: number, vol: number, dur: number, type: OscillatorType) => {
-      if (!freq) return
-      const o = ctx.createOscillator(); const g = ctx.createGain()
-      o.type = type; o.frequency.value = freq
-      g.gain.setValueAtTime(vol, ctx.currentTime)
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur)
-      o.connect(g); g.connect(gain); o.start(); o.stop(ctx.currentTime + dur)
-    }
-    const tick = () => { pluck(melody[step % melody.length], 0.5, 0.9, 'triangle'); pluck(bass[step % bass.length], 0.35, 1.4, 'sine'); step++ }
-    tick(); const timer = window.setInterval(tick, 620)
-    musicRef.current = { ctx, timer, gain }; setMusicOn(true)
   }
+  useEffect(() => {
+    let pref: string | null = null
+    try { pref = localStorage.getItem('tja:music') } catch {}
+    if (pref !== 'on') return
+    const resume = () => { startMusic() }
+    document.addEventListener('pointerdown', resume, { once: true })
+    document.addEventListener('keydown', resume, { once: true })
+    return () => {
+      document.removeEventListener('pointerdown', resume)
+      document.removeEventListener('keydown', resume)
+    }
+  }, [startMusic])
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!musicRef.current) return
+      if (document.hidden) musicRef.current.suspend()
+      else musicRef.current.resume()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
+  useEffect(() => () => { musicRef.current?.stop(); musicRef.current = null }, [])
 
   const load = useCallback(async () => {
     try {
@@ -339,7 +354,7 @@ export default function App() {
               </div>
             )}
           </div>
-          <button className={`iconBtn${musicOn ? ' on' : ''}`} aria-pressed={musicOn} aria-label={t(musicOn ? 'Turn tavern music off' : 'Play tavern music')} title="Spooky tavern background music (synthesized, low volume)" onClick={toggleMusic}>{musicOn ? '🔇' : '🎵'}</button>
+          <button className={`iconBtn musicBtn${musicOn ? ' on' : ''}`} aria-pressed={musicOn} aria-label={t(musicOn ? 'Turn tavern music off' : 'Play tavern music')} title={t(musicOn ? 'Turn tavern music off' : 'Play tavern music')} onClick={toggleMusic}><span aria-hidden="true">{musicOn ? '🎶' : '🎵'}</span><span className="musicLabel">{t('Music')}</span></button>
           <button className="walletBtn" title={account ? t('Copy your address') : undefined} onClick={async () => { if (account) { const ok = await copyText(account); showNotice(ok ? 'ok' : 'err', ok ? `Address copied: ${short(account)}` : 'Copy failed — long-press to copy manually.') } else connect() }}>{account ? `📋 ${short(account)}` : t('Connect wallet')}</button>
         </div>
       </header>

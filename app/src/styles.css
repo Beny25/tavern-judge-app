@@ -111,3 +111,6 @@ footer a{font-weight:700;text-decoration:none}
 .card{transition:transform .15s ease,border-color .15s ease}
 @media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
 @media(max-width:560px){.langBtn{min-width:38px;padding:0 6px}.brand strong{font-size:14px}}
+.musicBtn{width:auto;min-width:44px;padding:0 12px;gap:6px;font-size:17px}
+.musicLabel{font-size:13px;font-weight:700}
+@media(max-width:560px){.musicBtn{padding:0 8px;gap:4px}.musicLabel{font-size:12px}}

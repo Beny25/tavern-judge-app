@@ -9,7 +9,7 @@ const ID: Record<string, string> = {
   'Testnet GEN only — no real monetary value.': 'GEN testnet saja — tidak ada nilai uang asli.',
   ' Balance is low — claim free test GEN 👇': ' Saldo tipis — klaim GEN tes gratis 👇',
   'Claiming…': 'Mengklaim…', '💧 Get 10 test GEN': '💧 Ambil 10 GEN tes', 'Studio faucet ↗': 'Faucet Studio ↗',
-  'Turn tavern music off': 'Matikan musik tavern', 'Play tavern music': 'Putar musik tavern',
+  'Turn tavern music off': 'Matikan musik tavern', 'Play tavern music': 'Putar musik tavern', 'Music': 'Musik',
   'Copy your address': 'Salin alamatmu', 'Connect wallet': 'Hubungkan wallet',
   '🏴‍☠️ Robin Hood rules · no fee · no admin': '🏴‍☠️ Aturan Robin Hood · tanpa fee · tanpa admin',
   'Pin your case to the notice board.': 'Tempel kasusmu di papan pengumuman.',
