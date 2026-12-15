@@ -4,6 +4,7 @@ Pin your case to the notice board. Pick a template, fill the blanks, and let
 GenLayer validators judge it.
 
 Live app: https://tavern-judge-app.vercel.app
+Demo video: https://youtu.be/SSu15cYVoaE
 StudioNet testnet only. Test GEN has no real monetary value.
 
 ## What this is
