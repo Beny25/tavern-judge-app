@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from 'genlayer-js'
 import { studionet } from 'genlayer-js/chains'
-import { tr, TOUR_ID, HOW_ID, LIMITS_ID, CATEGORIES_ID, CLAIM_TEMPLATES_ID, EVIDENCE_TEMPLATES_ID, HOW_EN, LIMITS_EN, type Lang } from './i18n'
+import { tr, TOUR_ID, HOW_ID, LIMITS_ID, CATEGORIES_ID, CLAIM_TEMPLATES_ID, EVIDENCE_TEMPLATES_ID, DESCRIPTION_TEMPLATES_ID, HOW_EN, LIMITS_EN, type Lang } from './i18n'
 import { createTavernMusic, type TavernMusic } from './music'
+import { findPlaceholders, missingReceiptFields, composeReceiptEvidence, type ReceiptFields } from './validation'
 
 const CONTRACT = '0xC36C71F726D45a9edd08B45aE1174f2b7D07c8a9' as const // v3 casual+public+direct; v2 archive 0xF19aCfB5B11E4f8d370d0aff58C42a45743F2486, v1 0xC8eFc9b29438CE4574136447d5366CFd109435a2
 const ZERO = '0x0000000000000000000000000000000000000000'
@@ -515,6 +516,21 @@ const EVIDENCE_TEMPLATES = [
   { id: 'witness', label: 'Witnesses', text: 'People who saw this happen: [names / handles]. What they saw: [short summary].' },
   { id: 'other', label: '✍️ Other — write my own', text: '' },
 ]
+// Description templates for the structured receipt evidence (Vanilla:
+// dropdown options + Other for writing your own).
+const DESCRIPTION_TEMPLATES = [
+  { id: 'never-arrived', label: 'Goods paid for, never arrived', text: 'Payment for goods that never arrived.' },
+  { id: 'different', label: 'Item arrived different from promised', text: 'Payment for an item that arrived different from what was promised.' },
+  { id: 'service', label: 'Service not delivered as agreed', text: 'Payment for a service that was not delivered as agreed.' },
+  { id: 'refund', label: 'Refund promised, never sent', text: 'A refund was promised but never sent.' },
+  { id: 'shared', label: 'Shared cost I covered', text: 'Shared cost I covered for both of us; the other share was never returned.' },
+  { id: 'other', label: '✍️ Other — write my own', text: '' },
+]
+function PlaceholderError({ lang, text }: any) {
+  const tokens = findPlaceholders(text || '')
+  if (!tokens.length) return null
+  return <p className="errorText" role="alert">⛔ {tr(lang, 'Template blanks still unfilled:')} <b>{tokens.join(', ')}</b> — {tr(lang, 'replace each bracket with the real detail before sending.')}</p>
+}
 function TemplatePicker({ label, options, value, onPick, lang }: any) {
   return (
     <label>{label}
@@ -530,15 +546,39 @@ function OpenCase({ account, connect, busy, write, done, initialMode, lang }: an
   const [mode, setMode] = useState<'casual' | 'public' | 'named'>(initialMode || 'casual')
   const [f, setF] = useState({ opponent: '', title: '', claim: '', evidence: '', stake: '1', window: '86400' })
   const [tpl, setTpl] = useState({ category: '', claim: '', evidence: '' })
+  const [receipt, setReceipt] = useState<ReceiptFields>({ amount: '', date: '', reference: '', description: '' })
+  const [descTpl, setDescTpl] = useState('')
+  const structured = tpl.evidence === 'receipt'
+  const descTpls = DESCRIPTION_TEMPLATES.map(d => lang==='id' && DESCRIPTION_TEMPLATES_ID[d.id] ? { ...d, ...DESCRIPTION_TEMPLATES_ID[d.id] } : d)
   const cats = CATEGORIES.map(c => lang==='id' && CATEGORIES_ID[c.id] ? { ...c, ...CATEGORIES_ID[c.id] } : c)
   const claimTpls = CLAIM_TEMPLATES.map(c => lang==='id' && CLAIM_TEMPLATES_ID[c.id] ? { ...c, ...CLAIM_TEMPLATES_ID[c.id] } : c)
   const evTpls = EVIDENCE_TEMPLATES.map(c => lang==='id' && EVIDENCE_TEMPLATES_ID[c.id] ? { ...c, ...EVIDENCE_TEMPLATES_ID[c.id] } : c)
   const pickCategory = (id: string) => { setTpl({ ...tpl, category: id }); const c = cats.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, title: c.title, claim: c.claim, evidence: c.evidence })) }
   const pickClaim = (id: string) => { setTpl({ ...tpl, claim: id }); const c = claimTpls.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, claim: c.text })) }
-  const pickEvidence = (id: string) => { setTpl({ ...tpl, evidence: id }); const c = evTpls.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, evidence: c.text })) }
+  const pickEvidence = (id: string) => {
+    setTpl({ ...tpl, evidence: id })
+    if (id === 'receipt') { setF(prev => ({ ...prev, evidence: composeReceiptEvidence(receipt, lang) })); return }
+    const c = evTpls.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, evidence: c.text }))
+  }
+  const setReceiptField = (k: keyof ReceiptFields, v: string) => {
+    const next = { ...receipt, [k]: v }; setReceipt(next)
+    setF(prev => ({ ...prev, evidence: composeReceiptEvidence(next, lang) }))
+  }
+  const pickDescription = (id: string) => {
+    setDescTpl(id)
+    const d = descTpls.find(x => x.id === id)
+    if (d) setReceiptField('description', id === 'other' ? '' : d.text)
+  }
+  const titleBlanks = findPlaceholders(f.title)
+  const claimBlanks = findPlaceholders(f.claim)
+  const evidenceBlanks = findPlaceholders(f.evidence)
+  const receiptMissing = structured ? missingReceiptFields(receipt) : []
+  const receiptBlanks = structured ? findPlaceholders([receipt.amount, receipt.reference, receipt.description].join(' ')) : []
+  const formBlocked = titleBlanks.length > 0 || claimBlanks.length > 0 || evidenceBlanks.length > 0 || receiptMissing.length > 0 || receiptBlanks.length > 0
   const set = (k: string, v: string) => setF({ ...f, [k]: v })
   const casual = mode === 'casual'
   const submit = async () => {
+    if (formBlocked) { alert(lang === 'id' ? 'Masih ada bagian template yang belum diisi. Ganti tiap kurung siku dengan detail aslinya, dan isi jumlah + tanggal + deskripsi.' : 'Some template blanks are still unfilled. Replace each bracket with the real detail, and fill amount + date + description.'); return }
     const opp = f.opponent.trim()
     if (mode === 'named' || (casual && opp)) {
       if (!/^0x[0-9a-fA-F]{40}$/.test(opp)) { alert('Opponent must be a valid 0x address'); return }
@@ -579,14 +619,34 @@ function OpenCase({ account, connect, busy, write, done, initialMode, lang }: an
           <TemplatePicker lang={lang} label={t('Evidence template')} options={evTpls} value={tpl.evidence} onPick={pickEvidence} />
         </div>
       </div>
-      <label>{t('Title')} <span>{f.title.length}/120</span><input value={f.title} maxLength={120} onChange={e => set('title', e.target.value)} placeholder={t('Who paid for the tavern round?')} /></label>
-      <label>{t('Your claim')} <span>{f.claim.length}/1000</span><textarea value={f.claim} maxLength={1000} rows={3} onChange={e => set('claim', e.target.value)} placeholder={t('State what happened and what you are owed — any language 🌍')} /></label>
-      <label>{t('Your evidence')} <span>{f.evidence.length}/2000 {t('· public on-chain')}</span><textarea value={f.evidence} maxLength={2000} rows={4} onChange={e => set('evidence', e.target.value)} placeholder={t('Receipts, timestamps, witnesses — text only, no private data.')} /></label>
+      <label>{t('Title')} <span>{f.title.length}/120</span><input className={titleBlanks.length ? 'fieldError' : ''} aria-invalid={titleBlanks.length > 0} value={f.title} maxLength={120} onChange={e => set('title', e.target.value)} placeholder={t('Who paid for the tavern round?')} /></label>
+      <PlaceholderError lang={lang} text={f.title} />
+      <label>{t('Your claim')} <span>{f.claim.length}/1000</span><textarea className={claimBlanks.length ? 'fieldError' : ''} aria-invalid={claimBlanks.length > 0} value={f.claim} maxLength={1000} rows={3} onChange={e => set('claim', e.target.value)} placeholder={t('State what happened and what you are owed — any language 🌍')} /></label>
+      <PlaceholderError lang={lang} text={f.claim} />
+      {structured && (
+        <div className="templateBox">
+          <h3>{t('🧾 Receipt details')}</h3>
+          <p className="muted">{t('Amount and date are required. Transaction reference is optional — leave it empty if you do not have one.')}</p>
+          <div className="row">
+            <label>{t('Amount (required)')}<input className={!receipt.amount.trim() || findPlaceholders(receipt.amount).length ? 'fieldError' : ''} aria-invalid={!receipt.amount.trim()} value={receipt.amount} onChange={e => setReceiptField('amount', e.target.value)} placeholder={t('e.g. 1 GEN')} autoComplete="off" /></label>
+            <label>{t('Date (required)')}<input className={!receipt.date.trim() ? 'fieldError' : ''} aria-invalid={!receipt.date.trim()} type="date" value={receipt.date} onChange={e => setReceiptField('date', e.target.value)} /></label>
+          </div>
+          <label>{t('Transaction reference (optional)')}<input className={findPlaceholders(receipt.reference).length ? 'fieldError' : ''} value={receipt.reference} onChange={e => setReceiptField('reference', e.target.value)} placeholder={t('Hash or receipt number — optional')} autoComplete="off" /></label>
+          <TemplatePicker lang={lang} label={t('Description template')} options={descTpls} value={descTpl} onPick={pickDescription} />
+          <label>{t('Description (required)')}<textarea className={!receipt.description.trim() || findPlaceholders(receipt.description).length ? 'fieldError' : ''} aria-invalid={!receipt.description.trim()} rows={2} maxLength={500} value={receipt.description} onChange={e => setReceiptField('description', e.target.value)} placeholder={t('What was it for? Pick a template above or write your own.')} /></label>
+          {receiptMissing.length > 0 && <p className="errorText" role="alert">⛔ {t('Still required:')} <b>{receiptMissing.map(m => t(m === 'amount' ? 'Amount' : m === 'date' ? 'Date' : 'Description')).join(', ')}</b></p>}
+          <PlaceholderError lang={lang} text={[receipt.amount, receipt.reference, receipt.description].join(' ')} />
+        </div>
+      )}
+      <label>{t('Your evidence')} <span>{f.evidence.length}/2000 {t('· public on-chain')}</span><textarea className={evidenceBlanks.length ? 'fieldError' : ''} aria-invalid={evidenceBlanks.length > 0} value={f.evidence} maxLength={2000} rows={4} readOnly={structured} onChange={e => set('evidence', e.target.value)} placeholder={t('Receipts, timestamps, witnesses — text only, no private data.')} /></label>
+      {structured && <p className="muted">{t('Evidence text is composed from the receipt details above.')}</p>}
+      <PlaceholderError lang={lang} text={f.evidence} />
       <div className="row">
         {!casual && <label>{t('Stake (GEN)')}<input value={f.stake} inputMode="decimal" onChange={e => set('stake', e.target.value)} /></label>}
         <label>{t('Response window')}<select value={f.window} onChange={e => set('window', e.target.value)}><option value="3600">{t('1 hour')}</option><option value="21600">{t('6 hours')}</option><option value="86400">{t('1 day')}</option><option value="259200">{t('3 days')}</option><option value="604800">{t('7 days')}</option></select></label>
       </div>
-      <button className="primary wide" disabled={!!busy || !f.title || !f.claim || !f.evidence} onClick={submit}>{busy || t(casual ? '🍻 Open casual dispute (free)' : mode === 'public' ? '🌐 Stake & open public challenge' : '🎯 Stake & open direct challenge')}</button>
+      {formBlocked && <p className="errorText" role="alert">⛔ {t('Cannot send yet — fill the highlighted template blanks first. Placeholders never go on-chain as evidence.')}</p>}
+      <button className="primary wide" disabled={!!busy || !f.title || !f.claim || !f.evidence || formBlocked} onClick={submit}>{busy || t(casual ? '🍻 Open casual dispute (free)' : mode === 'public' ? '🌐 Stake & open public challenge' : '🎯 Stake & open direct challenge')}</button>
     </main>
   )
 }
@@ -597,6 +657,8 @@ function CaseDetail({ c, account, busy, write, close, connect, showNotice, lang 
   const publicOpen = isPublicOpen(c)
   const canAccept = c.status === 'OPEN' && account && (isB || (publicOpen && !isA))
   const expired = Date.now() / 1000 > c.deadline
+  const bBlocked = findPlaceholders(claim).length > 0 || findPlaceholders(evidence).length > 0
+  const newEvBlocked = findPlaceholders(newEvidence).length > 0
   return (
     <div className="overlay" onClick={close}>
       <div className="sheet" onClick={e => e.stopPropagation()}>
@@ -629,9 +691,12 @@ function CaseDetail({ c, account, busy, write, close, connect, showNotice, lang 
         {canAccept && !expired && (
           <div className="actionBox"><h3>{t(c.is_casual ? '🍻 Accept the casual dispute (free)' : publicOpen ? '🌐 Accept the public challenge' : 'Accept & match the stake')}</h3>
             {publicOpen && <p className="muted">{t('First to accept becomes Party B.')}{t(c.is_casual ? ' No stake — practice verdict only.' : ' Stake must match exactly; if someone beat you to the seat, your transaction reverts and your GEN is not escrowed.')}</p>}
-            <label>{t('Your counter-claim')} <span>{claim.length}/1000</span><textarea rows={3} maxLength={1000} value={claim} onChange={e => setClaim(e.target.value)} /></label>
-            <label>{t('Your evidence')} <span>{evidence.length}/2000 {t('· public')}</span><textarea rows={4} maxLength={2000} value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
-            <button className="primary wide" disabled={!!busy || !claim || !evidence} onClick={() => write('Accept case', 'accept_case', [BigInt(c.case_id), claim, evidence], BigInt(c.stake))}>{busy || (c.is_casual ? t('🍻 Accept for free & answer') : `${t('Stake')} ${fmtGen(c.stake)} ${t('GEN & accept')}`)}</button>
+            <label>{t('Your counter-claim')} <span>{claim.length}/1000</span><textarea className={findPlaceholders(claim).length ? 'fieldError' : ''} aria-invalid={findPlaceholders(claim).length > 0} rows={3} maxLength={1000} value={claim} onChange={e => setClaim(e.target.value)} /></label>
+            <PlaceholderError lang={lang} text={claim} />
+            <label>{t('Your evidence')} <span>{evidence.length}/2000 {t('· public')}</span><textarea className={findPlaceholders(evidence).length ? 'fieldError' : ''} aria-invalid={findPlaceholders(evidence).length > 0} rows={4} maxLength={2000} value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
+            <PlaceholderError lang={lang} text={evidence} />
+            {bBlocked && <p className="errorText" role="alert">⛔ {t('Cannot send yet — fill the highlighted template blanks first. Placeholders never go on-chain as evidence.')}</p>}
+            <button className="primary wide" disabled={!!busy || !claim || !evidence || bBlocked} onClick={() => write('Accept case', 'accept_case', [BigInt(c.case_id), claim, evidence], BigInt(c.stake))}>{busy || (c.is_casual ? t('🍻 Accept for free & answer') : `${t('Stake')} ${fmtGen(c.stake)} ${t('GEN & accept')}`)}</button>
           </div>
         )}
         {c.status === 'OPEN' && !expired && account && !canAccept && (publicOpen
@@ -646,8 +711,9 @@ function CaseDetail({ c, account, busy, write, close, connect, showNotice, lang 
         )}
         {(c.status === 'OPEN' || c.status === 'READY') && (isA || (isB && c.status === 'READY')) && !expired && (
           <div className="actionBox"><h3>{t('Update your evidence')}</h3>
-            <label>{t('New evidence')} <span>{newEvidence.length}/2000</span><textarea rows={3} maxLength={2000} value={newEvidence} onChange={e => setNewEvidence(e.target.value)} /></label>
-            <button className="ghost wide" disabled={!!busy || !newEvidence} onClick={() => write('Update evidence', 'submit_evidence', [BigInt(c.case_id), newEvidence])}>{t('Submit evidence')}</button>
+            <label>{t('New evidence')} <span>{newEvidence.length}/2000</span><textarea className={newEvBlocked ? 'fieldError' : ''} aria-invalid={newEvBlocked} rows={3} maxLength={2000} value={newEvidence} onChange={e => setNewEvidence(e.target.value)} /></label>
+            <PlaceholderError lang={lang} text={newEvidence} />
+            <button className="ghost wide" disabled={!!busy || !newEvidence || newEvBlocked} onClick={() => write('Update evidence', 'submit_evidence', [BigInt(c.case_id), newEvidence])}>{t('Submit evidence')}</button>
           </div>
         )}
         <a className="explorerLink" href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">{t('Contract on StudioNet explorer ↗')}</a>

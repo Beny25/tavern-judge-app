@@ -98,6 +98,18 @@ const ID: Record<string, string> = {
   '(unchecked = tour shows every open; reopen anytime via 🍻 How)': '(tidak dicentang = tur muncul tiap dibuka; buka lagi kapan pun lewat 🍻 Cara)',
   'Skip': 'Lewati', 'Back': 'Kembali', '⚖️ Enter the tavern': '⚖️ Masuk tavern', 'Next ›': 'Lanjut ›',
   '🍻 Casual · free': '🍻 Kasual · gratis', '🌐 Public': '🌐 Publik', '🎯 Direct': '🎯 Langsung',
+  'Template blanks still unfilled:': 'Bagian template belum diisi:',
+  'replace each bracket with the real detail before sending.': 'ganti tiap kurung siku dengan detail aslinya sebelum kirim.',
+  'Cannot send yet — fill the highlighted template blanks first. Placeholders never go on-chain as evidence.': 'Belum bisa kirim — isi dulu bagian template yang ditandai. Placeholder tidak akan pernah masuk on-chain sebagai bukti.',
+  '🧾 Receipt details': '🧾 Detail struk',
+  'Amount and date are required. Transaction reference is optional — leave it empty if you do not have one.': 'Jumlah dan tanggal wajib diisi. Referensi transaksi opsional — kosongkan saja kalau tidak punya.',
+  'Amount (required)': 'Jumlah (wajib)', 'Date (required)': 'Tanggal (wajib)',
+  'Transaction reference (optional)': 'Referensi transaksi (opsional)',
+  'e.g. 1 GEN': 'mis. 1 GEN', 'Hash or receipt number — optional': 'Hash atau nomor struk — opsional',
+  'Description template': 'Template deskripsi', 'Description (required)': 'Deskripsi (wajib)',
+  'What was it for? Pick a template above or write your own.': 'Untuk apa? Pilih template di atas atau tulis sendiri.',
+  'Still required:': 'Masih wajib diisi:', 'Amount': 'Jumlah', 'Date': 'Tanggal', 'Description': 'Deskripsi',
+  'Evidence text is composed from the receipt details above.': 'Teks bukti disusun dari detail struk di atas.',
   'Tavern Judge tour': 'Tur Tavern Judge',
 }
 export const tr = (lang: Lang, en: string) => (lang === 'id' ? ID[en] || en : en)
@@ -163,3 +175,12 @@ export const LIMITS_EN = [
   '“Payout dispatched” means the transfer was emitted; it lands after finalization.',
   'Need test GEN? Tap the 💧 icon at the top and choose “Get 10 test GEN”.',
 ]
+
+export const DESCRIPTION_TEMPLATES_ID: Record<string, { label: string; text: string }> = {
+  'never-arrived': { label: 'Barang sudah dibayar, tidak pernah sampai', text: 'Pembayaran barang yang tidak pernah sampai.' },
+  different: { label: 'Barang datang beda dari yang dijanjikan', text: 'Pembayaran barang yang datang beda dari yang dijanjikan.' },
+  service: { label: 'Layanan tidak diserahkan sesuai kesepakatan', text: 'Pembayaran layanan yang tidak diserahkan sesuai kesepakatan.' },
+  refund: { label: 'Refund dijanjikan, tidak pernah dikirim', text: 'Refund dijanjikan tapi tidak pernah dikirim.' },
+  shared: { label: 'Biaya bersama yang saya talangi', text: 'Biaya bersama yang saya talangi untuk kami berdua; bagian pihak lain tidak pernah kembali.' },
+  other: { label: '✍️ Lainnya — tulis sendiri', text: '' },
+}
