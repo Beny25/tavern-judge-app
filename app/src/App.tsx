@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from 'genlayer-js'
 import { studionet } from 'genlayer-js/chains'
-import { tr, TOUR_ID, HOW_ID, LIMITS_ID, CATEGORIES_ID, CLAIM_TEMPLATES_ID, EVIDENCE_TEMPLATES_ID, DESCRIPTION_TEMPLATES_ID, HOW_EN, LIMITS_EN, type Lang } from './i18n'
+import { tr, TOUR_ID, HOW_ID, LIMITS_ID, CATEGORIES_ID, CLAIM_TEMPLATES_ID, EVIDENCE_TEMPLATES_ID, HOW_EN, LIMITS_EN, type Lang } from './i18n'
+import { descriptionOptions } from './descriptionTemplates'
 import { createTavernMusic, type TavernMusic } from './music'
 import { findPlaceholders, missingReceiptFields, composeReceiptEvidence, type ReceiptFields } from './validation'
 
@@ -547,16 +548,6 @@ const EVIDENCE_TEMPLATES = [
   { id: 'witness', label: 'Witnesses', text: 'People who saw this happen: [names / handles]. What they saw: [short summary].' },
   { id: 'other', label: '✍️ Other — write my own', text: '' },
 ]
-// Description templates for the structured receipt evidence (Vanilla:
-// dropdown options + Other for writing your own).
-const DESCRIPTION_TEMPLATES = [
-  { id: 'never-arrived', label: 'Goods paid for, never arrived', text: 'Payment for goods that never arrived.' },
-  { id: 'different', label: 'Item arrived different from promised', text: 'Payment for an item that arrived different from what was promised.' },
-  { id: 'service', label: 'Service not delivered as agreed', text: 'Payment for a service that was not delivered as agreed.' },
-  { id: 'refund', label: 'Refund promised, never sent', text: 'A refund was promised but never sent.' },
-  { id: 'shared', label: 'Shared cost I covered', text: 'Shared cost I covered for both of us; the other share was never returned.' },
-  { id: 'other', label: '✍️ Other — write my own', text: '' },
-]
 function PlaceholderError({ lang, text }: any) {
   const tokens = findPlaceholders(text || '')
   if (!tokens.length) return null
@@ -580,15 +571,32 @@ function OpenCase({ account, connect, busy, write, done, initialMode, lang }: an
   const [receipt, setReceipt] = useState<ReceiptFields>({ amount: '', date: '', reference: '', description: '' })
   const [descTpl, setDescTpl] = useState('')
   const structured = tpl.evidence === 'receipt'
-  const descTpls = DESCRIPTION_TEMPLATES.map(d => lang==='id' && DESCRIPTION_TEMPLATES_ID[d.id] ? { ...d, ...DESCRIPTION_TEMPLATES_ID[d.id] } : d)
+  // Description options follow the chosen case template (category + claim).
+  const descTpls = descriptionOptions(tpl.category, tpl.claim, lang)
   const cats = CATEGORIES.map(c => lang==='id' && CATEGORIES_ID[c.id] ? { ...c, ...CATEGORIES_ID[c.id] } : c)
   const claimTpls = CLAIM_TEMPLATES.map(c => lang==='id' && CLAIM_TEMPLATES_ID[c.id] ? { ...c, ...CLAIM_TEMPLATES_ID[c.id] } : c)
   const evTpls = EVIDENCE_TEMPLATES.map(c => lang==='id' && EVIDENCE_TEMPLATES_ID[c.id] ? { ...c, ...EVIDENCE_TEMPLATES_ID[c.id] } : c)
-  const pickCategory = (id: string) => { setTpl({ ...tpl, category: id }); const c = cats.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, title: c.title, claim: c.claim, evidence: c.evidence })) }
-  const pickClaim = (id: string) => { setTpl({ ...tpl, claim: id }); const c = claimTpls.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, claim: c.text })) }
+  // Changing category / claim / evidence template resets the evidence
+  // description: options swap to the new case template and no text
+  // carries over from the previous case.
+  const clearedReceipt = () => ({ ...receipt, description: '' })
+  const pickCategory = (id: string) => {
+    setTpl({ ...tpl, category: id }); setDescTpl('')
+    const next = clearedReceipt(); setReceipt(next)
+    const c = cats.find(x => x.id === id)
+    if (c && id !== 'other') setF(prev => ({ ...prev, title: c.title, claim: c.claim, evidence: structured ? composeReceiptEvidence(next, lang) : c.evidence }))
+    else if (structured) setF(prev => ({ ...prev, evidence: composeReceiptEvidence(next, lang) }))
+  }
+  const pickClaim = (id: string) => {
+    setTpl({ ...tpl, claim: id }); setDescTpl('')
+    const next = clearedReceipt(); setReceipt(next)
+    const c = claimTpls.find(x => x.id === id)
+    setF(prev => ({ ...prev, ...(c && id !== 'other' ? { claim: c.text } : {}), ...(structured ? { evidence: composeReceiptEvidence(next, lang) } : {}) }))
+  }
   const pickEvidence = (id: string) => {
-    setTpl({ ...tpl, evidence: id })
-    if (id === 'receipt') { setF(prev => ({ ...prev, evidence: composeReceiptEvidence(receipt, lang) })); return }
+    setTpl({ ...tpl, evidence: id }); setDescTpl('')
+    const next = clearedReceipt(); setReceipt(next)
+    if (id === 'receipt') { setF(prev => ({ ...prev, evidence: composeReceiptEvidence(next, lang) })); return }
     const c = evTpls.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, evidence: c.text }))
   }
   const setReceiptField = (k: keyof ReceiptFields, v: string) => {

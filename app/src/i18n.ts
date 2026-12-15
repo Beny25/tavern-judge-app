@@ -176,11 +176,3 @@ export const LIMITS_EN = [
   'Need test GEN? Tap the 💧 icon at the top and choose “Get 10 test GEN”.',
 ]
 
-export const DESCRIPTION_TEMPLATES_ID: Record<string, { label: string; text: string }> = {
-  'never-arrived': { label: 'Barang sudah dibayar, tidak pernah sampai', text: 'Pembayaran barang yang tidak pernah sampai.' },
-  different: { label: 'Barang datang beda dari yang dijanjikan', text: 'Pembayaran barang yang datang beda dari yang dijanjikan.' },
-  service: { label: 'Layanan tidak diserahkan sesuai kesepakatan', text: 'Pembayaran layanan yang tidak diserahkan sesuai kesepakatan.' },
-  refund: { label: 'Refund dijanjikan, tidak pernah dikirim', text: 'Refund dijanjikan tapi tidak pernah dikirim.' },
-  shared: { label: 'Biaya bersama yang saya talangi', text: 'Biaya bersama yang saya talangi untuk kami berdua; bagian pihak lain tidak pernah kembali.' },
-  other: { label: '✍️ Lainnya — tulis sendiri', text: '' },
-}
