@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from 'genlayer-js'
 import { studionet } from 'genlayer-js/chains'
+import { tr, TOUR_ID, HOW_ID, LIMITS_ID, CATEGORIES_ID, CLAIM_TEMPLATES_ID, EVIDENCE_TEMPLATES_ID, HOW_EN, LIMITS_EN, type Lang } from './i18n'
 
 const CONTRACT = '0xC36C71F726D45a9edd08B45aE1174f2b7D07c8a9' as const // v3 casual+public+direct; v2 archive 0xF19aCfB5B11E4f8d370d0aff58C42a45743F2486, v1 0xC8eFc9b29438CE4574136447d5366CFd109435a2
 const ZERO = '0x0000000000000000000000000000000000000000'
@@ -39,7 +40,7 @@ const timeLeft = (deadline: number) => {
 }
 const normCase = (r: any): CaseT => ({ ...r, case_id: Number(r.case_id), created_at: Number(r.created_at), deadline: Number(r.deadline), confidence: Number(r.confidence), stake: String(r.stake) })
 const copyText = async (text: string) => { try { await navigator.clipboard.writeText(text); return true } catch { return false } }
-const statusLabel: Record<string, string> = { OPEN: '⏳ Awaiting opponent', READY: '⚖️ Ready to settle', SETTLED: '🎓 Settled', REFUNDED: '↩️ Refunded', EXPIRED: '🍂 Expired (casual)' }
+const statusLabel = (lang: Lang, st: string) => tr(lang, ({ OPEN: '⏳ Awaiting opponent', READY: '⚖️ Ready to settle', SETTLED: '🎓 Settled', REFUNDED: '↩️ Refunded', EXPIRED: '🍂 Expired (casual)' } as Record<string,string>)[st] || st)
 const isZero = (a?: string) => !a || a.toLowerCase() === ZERO
 const isPublicOpen = (c: CaseT) => c.status === 'OPEN' && isZero(c.party_b)
 
@@ -60,6 +61,11 @@ export default function App() {
   const [openMode, setOpenMode] = useState<'casual' | 'public' | 'named'>('casual')
   const [musicOn, setMusicOn] = useState(false)
   const [faucetOpen, setFaucetOpen] = useState(false)
+  const [lang, setLang] = useState<Lang>(() => { try { return (localStorage.getItem('tja:lang') as Lang) || (navigator.language?.startsWith('id') ? 'id' : 'en') } catch { return 'en' } })
+  const [theme, setTheme] = useState<'day'|'night'>(() => { try { return (localStorage.getItem('tja:theme') as any) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day') } catch { return 'day' } })
+  const t = (en: string) => tr(lang, en)
+  useEffect(() => { try { localStorage.setItem('tja:lang', lang) } catch {}; document.documentElement.lang = lang === 'id' ? 'id' : 'en' }, [lang])
+  useEffect(() => { try { localStorage.setItem('tja:theme', theme) } catch {}; document.documentElement.dataset.theme = theme }, [theme])
   const faucetRef = useRef<HTMLDivElement>(null)
   const [tourOpen, setTourOpen] = useState(() => { try { return !localStorage.getItem('tavern-judge-app:tour-hide') } catch { return false } })
   const contentRef = useRef<HTMLDivElement>(null)
@@ -316,56 +322,50 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand"><img src="/mascot.webp" alt="Masked bandit tavern keeper" /><div><strong>Tavern Judge App</strong><span>Notice-board edition · StudioNet testnet</span></div></div>
+        <div className="brand"><img src="/mascot.webp" alt="Masked bandit tavern keeper" /><div><strong>Tavern Judge App</strong><span>{t('Notice-board edition · StudioNet testnet')}</span></div></div>
         <div className="topActions">
+          <button className="iconBtn langBtn" aria-label={lang === 'id' ? 'Switch to English' : 'Ganti ke Bahasa Indonesia'} title="Bahasa / Language" onClick={() => setLang(lang === 'id' ? 'en' : 'id')}>{lang === 'id' ? 'EN' : 'ID'}</button>
+          <button className="iconBtn" aria-label={theme === 'day' ? (lang === 'id' ? 'Tema malam' : 'Night theme') : (lang === 'id' ? 'Tema siang' : 'Day theme')} title={theme === 'day' ? '🌙' : '☀️'} onClick={() => setTheme(theme === 'day' ? 'night' : 'day')}>{theme === 'day' ? '🌙' : '☀️'}</button>
           <div className="faucetMenu" ref={faucetRef}>
-            <button className="iconBtn" aria-haspopup="menu" aria-expanded={faucetOpen} aria-label="Test GEN faucet" title={account && balance !== null && balance < 10n ** 18n ? 'Balance is low — get free test GEN' : 'Get test GEN'} onClick={() => setFaucetOpen((o) => !o)}>💧{account && balance !== null && balance < 10n ** 18n && <span className="faucetDot" aria-hidden="true" />}</button>
+            <button className="iconBtn" aria-haspopup="menu" aria-expanded={faucetOpen} aria-label={t('Test GEN faucet')} title={t(account && balance !== null && balance < 10n ** 18n ? 'Balance is low — get free test GEN' : 'Get test GEN')} onClick={() => setFaucetOpen((o) => !o)}>💧{account && balance !== null && balance < 10n ** 18n && <span className="faucetDot" aria-hidden="true" />}</button>
             {faucetOpen && (
-              <div className="faucetDropdown" role="menu" aria-label="Test GEN faucet">
+              <div className="faucetDropdown" role="menu" aria-label={t('Test GEN faucet')}>
                 <div className="faucetInfo">
-                  <strong>{account ? `🪙 ${balance === null ? '…' : fmtGen(balance)} GEN` : '🪙 Need test GEN to stake?'}</strong>
-                  <span>Testnet GEN only — no real monetary value.{account && balance !== null && balance < 10n ** 18n ? ' Balance is low — claim free test GEN 👇' : ''}</span>
+                  <strong>{account ? `🪙 ${balance === null ? '…' : fmtGen(balance)} GEN` : `🪙 ${t('Need test GEN to stake?')}`}</strong>
+                  <span>{t('Testnet GEN only — no real monetary value.')}{account && balance !== null && balance < 10n ** 18n ? t(' Balance is low — claim free test GEN 👇') : ''}</span>
                 </div>
-                <button className="primary faucetItem" role="menuitem" disabled={claiming} onClick={() => { setFaucetOpen(false); claimFaucet() }}>{claiming ? 'Claiming…' : '💧 Get 10 test GEN'}</button>
-                <a className="faucetItem faucetLink" role="menuitem" href={STUDIO_FAUCET} target="_blank" rel="noreferrer" onClick={() => setFaucetOpen(false)}>Studio faucet ↗</a>
+                <button className="primary faucetItem" role="menuitem" disabled={claiming} onClick={() => { setFaucetOpen(false); claimFaucet() }}>{claiming ? t('Claiming…') : t('💧 Get 10 test GEN')}</button>
+                <a className="faucetItem faucetLink" role="menuitem" href={STUDIO_FAUCET} target="_blank" rel="noreferrer" onClick={() => setFaucetOpen(false)}>{t('Studio faucet ↗')}</a>
               </div>
             )}
           </div>
-          <button className={`iconBtn${musicOn ? ' on' : ''}`} aria-pressed={musicOn} aria-label={musicOn ? 'Turn tavern music off' : 'Play tavern music'} title="Spooky tavern background music (synthesized, low volume)" onClick={toggleMusic}>{musicOn ? '🔇' : '🎵'}</button>
-          <button className="walletBtn" title={account ? 'Copy your address' : undefined} onClick={async () => { if (account) { const ok = await copyText(account); showNotice(ok ? 'ok' : 'err', ok ? `Address copied: ${short(account)}` : 'Copy failed — long-press to copy manually.') } else connect() }}>{account ? `📋 ${short(account)}` : 'Connect wallet'}</button>
+          <button className={`iconBtn${musicOn ? ' on' : ''}`} aria-pressed={musicOn} aria-label={t(musicOn ? 'Turn tavern music off' : 'Play tavern music')} title="Spooky tavern background music (synthesized, low volume)" onClick={toggleMusic}>{musicOn ? '🔇' : '🎵'}</button>
+          <button className="walletBtn" title={account ? t('Copy your address') : undefined} onClick={async () => { if (account) { const ok = await copyText(account); showNotice(ok ? 'ok' : 'err', ok ? `Address copied: ${short(account)}` : 'Copy failed — long-press to copy manually.') } else connect() }}>{account ? `📋 ${short(account)}` : t('Connect wallet')}</button>
         </div>
       </header>
 
       <section className="hero">
         <img className="heroImg" src="/mascot.webp" alt="" />
         <div>
-          <p className="pill">🏴‍☠️ Robin Hood rules · no fee · no admin</p>
-          <h1>Pin your case to the notice board.</h1>
-          <p>Pick a template, fill the blanks, pin it up. Both sides stake exactly the same GEN, and GenLayer validators run the AI judge independently and agree on the verdict: <b>A</b>, <b>B</b>, or <b>SPLIT</b>.</p>
+          <p className="pill">{t('🏴‍☠️ Robin Hood rules · no fee · no admin')}</p>
+          <h1>{t('Pin your case to the notice board.')}</h1>
+          <p>{t('Pick a template, fill the blanks, pin it up. Both sides stake exactly the same GEN, and GenLayer validators run the AI judge independently and agree on the verdict:')} <b>A</b>, <b>B</b>, {lang==='id'?'atau':'or'} <b>SPLIT</b>.</p>
           <div className="heroBtns">
-            <button className="primary" onClick={() => goTab('open')}>⚖️ Open a case</button>
-            <button className="ghost" onClick={() => setTourOpen(true)}>🍻 30-second tour</button>
+            <button className="primary" onClick={() => goTab('open')}>{t('⚖️ Open a case')}</button>
+            <button className="ghost" onClick={() => setTourOpen(true)}>{t('🍻 30-second tour')}</button>
           </div>
-          <div className="stats"><span>{stats.total} cases</span><span>{stats.open} awaiting</span><span>{stats.ready} ready</span><span>{stats.settled} settled</span></div>
+          <div className="stats"><span>{stats.total} {t('cases')}</span><span>{stats.open} {t('awaiting')}</span><span>{stats.ready} {t('ready')}</span><span>{stats.settled} {t('settled')}</span></div>
         </div>
       </section>
 
-      <section className="tourBar" aria-label="Tutorial and modes">
-        <button className="tourBtn" onClick={() => setTourOpen(true)}>🍻 New at the tavern? <b>30-second tour ›</b></button>
-        <div className="modeChips">
-          <button onClick={() => { setOpenMode('casual'); goTab('open') }}>🍻 Casual · free</button>
-          <button onClick={() => { setOpenMode('public'); goTab('open') }}>🌐 Public</button>
-          <button onClick={() => { setOpenMode('named'); goTab('open') }}>🎯 Direct</button>
-        </div>
-      </section>
 
-      {notice && <div className={`notice ${notice.kind}`} role="status"><span>{notice.text}</span>{notice.hash && <a href={`${EXPLORER}/tx/${notice.hash}`} target="_blank" rel="noreferrer">View transaction ↗</a>}<button aria-label="Close" onClick={() => setNotice(null)}>×</button></div>}
-      {loadError && <div className="notice err"><span>{loadError}</span><button onClick={load}>Refresh</button></div>}
+      {notice && <div className={`notice ${notice.kind}`} role="status"><span>{notice.text}</span>{notice.hash && <a href={`${EXPLORER}/tx/${notice.hash}`} target="_blank" rel="noreferrer">{t('View transaction ↗')}</a>}<button aria-label={t('Close')} onClick={() => setNotice(null)}>×</button></div>}
+      {loadError && <div className="notice err"><span>{loadError}</span><button onClick={load}>{t('Refresh')}</button></div>}
 
       <div ref={contentRef} className="contentAnchor" />
       <nav className="tabs" aria-label="Main">
         {([['cases', '⚖️ Cases'], ['open', '＋ Open case'], ['how', '🍻 How it works']] as const).map(([k, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => goTab(k)}>{label}</button>
+          <button key={k} className={tab === k ? 'active' : ''} onClick={() => goTab(k)}>{t(label)}</button>
         ))}
       </nav>
 
@@ -373,35 +373,35 @@ export default function App() {
         <main>
           <div className="filters">
             {([['all', 'All'], ['mine', 'Mine'], ['open', 'Awaiting'], ['ready', 'Ready'], ['settled', 'Settled']] as const).map(([k, l]) => (
-              <button key={k} className={filter === k ? 'active' : ''} onClick={() => setFilter(k)}>{l}</button>
+              <button key={k} className={filter === k ? 'active' : ''} onClick={() => setFilter(k)}>{t(l)}</button>
             ))}
             <button className="refresh" onClick={load}>↻ Refresh</button>
           </div>
-          {loading ? <div className="skeleton">Pouring the ale… loading cases from StudioNet</div>
-            : visible.length === 0 ? <div className="empty">No cases here yet. Open the first dispute at the tavern 🍻</div>
-            : <div className="grid">{visible.map((c) => <CaseCard key={c.case_id} c={c} account={account} onOpen={() => openDetail(c.case_id)} />)}</div>}
-          {filter === 'mine' && !account && <div className="empty">Connect your wallet to see your cases.</div>}
-          {cases.length > 0 && Math.min(...cases.map((c) => c.case_id)) > 0 && <button className="ghost wide" disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? 'Loading older cases…' : `Load older cases (${cases.length} of ${total || '…'} shown)`}</button>}
+          {loading ? <div className="skeleton">{t('Pouring the ale… loading cases from StudioNet')}</div>
+            : visible.length === 0 ? <div className="empty">{t('No cases here yet. Open the first dispute at the tavern 🍻')}</div>
+            : <div className="grid">{visible.map((c) => <CaseCard key={c.case_id} c={c} account={account} lang={lang} onOpen={() => openDetail(c.case_id)} />)}</div>}
+          {filter === 'mine' && !account && <div className="empty">{t('Connect your wallet to see your cases.')}</div>}
+          {cases.length > 0 && Math.min(...cases.map((c) => c.case_id)) > 0 && <button className="ghost wide" disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? t('Loading older cases…') : lang==='id' ? `Muat kasus lama (${cases.length} dari ${total || '…'} tampil)` : `Load older cases (${cases.length} of ${total || '…'} shown)`}</button>}
         </main>
       )}
 
-      {tab === 'open' && <OpenCase key={openMode} initialMode={openMode} account={account} connect={connect} busy={busy} write={write} done={() => goTab('cases')} />}
-      {tab === 'how' && <How replayTour={() => setTourOpen(true)} />}
+      {tab === 'open' && <OpenCase key={openMode+lang} lang={lang} initialMode={openMode} account={account} connect={connect} busy={busy} write={write} done={() => goTab('cases')} />}
+      {tab === 'how' && <How lang={lang} replayTour={() => setTourOpen(true)} />}
 
-      {sel && <CaseDetail showNotice={showNotice} c={sel} account={account} busy={busy} write={write} close={() => { setSelected(null); try { const url = new URL(window.location.href); url.searchParams.delete('case'); window.history.replaceState(null, '', url) } catch {} }} connect={connect} />}
+      {sel && <CaseDetail lang={lang} showNotice={showNotice} c={sel} account={account} busy={busy} write={write} close={() => { setSelected(null); try { const url = new URL(window.location.href); url.searchParams.delete('case'); window.history.replaceState(null, '', url) } catch {} }} connect={connect} />}
 
-      <p className="disclaimer">⚠️ StudioNet testnet only — GEN here has no real monetary value. The AI verdict is consensus of GenLayer validator LLMs, not a court or legal arbitration. Claims and evidence are public on-chain: never put private data in them. Payout status “dispatched” means the transfer was emitted; it lands after finalization.</p>
+      <p className="disclaimer">{t('⚠️ StudioNet testnet only — GEN here has no real monetary value. The AI verdict is consensus of GenLayer validator LLMs, not a court or legal arbitration. Claims and evidence are public on-chain: never put private data in them. Payout status “dispatched” means the transfer was emitted; it lands after finalization.')}</p>
       <footer>
-        <span>🏴‍☠️ Tavern Judge · built by Bandit</span>
+        <span>{t('🏴‍☠️ Tavern Judge · built by Bandit')}</span>
         <a href="https://github.com/Beny25/tavern-judge-app" target="_blank" rel="noreferrer">GitHub</a>
         <a href="https://x.com/Alidepok1" target="_blank" rel="noreferrer">X (Twitter)</a>
-        <a href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">Contract ↗</a>
+        <a href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">{t('Contract ↗')}</a>
       </footer>
-      {tourOpen && <Tour onClose={closeTour} start={(m: any, hide: boolean) => { closeTour(hide); setOpenMode(m); goTab('open') }} />}
+      {tourOpen && <Tour lang={lang} onClose={closeTour} start={(m: any, hide: boolean) => { closeTour(hide); setOpenMode(m); goTab('open') }} />}
       <nav className="bottomNav">
-        <button className={tab === 'cases' ? 'active' : ''} onClick={() => goTab('cases')}>⚖️<span>Cases</span></button>
-        <button className={tab === 'open' ? 'active' : ''} onClick={() => goTab('open')}>＋<span>Open</span></button>
-        <button className={tab === 'how' ? 'active' : ''} onClick={() => goTab('how')}>🍻<span>How</span></button>
+        <button className={tab === 'cases' ? 'active' : ''} onClick={() => goTab('cases')}>⚖️<span>{t('Cases')}</span></button>
+        <button className={tab === 'open' ? 'active' : ''} onClick={() => goTab('open')}>＋<span>{t('Open')}</span></button>
+        <button className={tab === 'how' ? 'active' : ''} onClick={() => goTab('how')}>🍻<span>{t('How')}</span></button>
       </nav>
     </div>
   )
@@ -418,44 +418,44 @@ const TOUR_STEPS = [
   { title: '3 · Tell your story, any language 🌍', body: 'Claim + evidence in English, Bahasa Indonesia, anything — the judge reads it and reasons back in your language. Everything is public on-chain, so no private data.' },
   { title: '4 · Judge decides ⚖️', body: 'Opponent answers with the exact same stake, anyone calls settle, and GenLayer validators independently agree on the verdict. Winner takes both stakes, SPLIT refunds each side.' },
 ]
-function Tour({ onClose, start }: any) {
+function Tour({ onClose, start, lang }: any) { const t=(e:string)=>tr(lang,e); const steps = lang==='id'?TOUR_ID:TOUR_STEPS
   const [step, setStep] = useState(0)
   const [dontShow, setDontShow] = useState(false)
-  const last = step === TOUR_STEPS.length - 1
+  const last = step === steps.length - 1
   return (
     <div className="overlay" onClick={() => onClose(dontShow)}>
-      <div className="sheet tourSheet" role="dialog" aria-label="Tavern Judge tour" onClick={e => e.stopPropagation()}>
-        <button className="closeX" aria-label="Close tour" onClick={() => onClose(dontShow)}>×</button>
-        <p className="caseNo">Step {step + 1} of {TOUR_STEPS.length}</p>
-        <h2>{TOUR_STEPS[step].title}</h2>
-        <p className="tourBody">{TOUR_STEPS[step].body}</p>
-        <div className="tourDots">{TOUR_STEPS.map((_, i) => <span key={i} className={i === step ? 'on' : ''} />)}</div>
+      <div className="sheet tourSheet" role="dialog" aria-label={t('Tavern Judge tour')} onClick={e => e.stopPropagation()}>
+        <button className="closeX" aria-label={t('Close')} onClick={() => onClose(dontShow)}>×</button>
+        <p className="caseNo">{t('Step')} {step + 1} {t('of')} {steps.length}</p>
+        <h2>{steps[step].title}</h2>
+        <p className="tourBody">{steps[step].body}</p>
+        <div className="tourDots">{steps.map((_, i) => <span key={i} className={i === step ? 'on' : ''} />)}</div>
         {last && <div className="modeChips tourModes">
-          <button onClick={() => start('casual', dontShow)}>🍻 Casual · free</button>
-          <button onClick={() => start('public', dontShow)}>🌐 Public</button>
-          <button onClick={() => start('named', dontShow)}>🎯 Direct</button>
+          <button onClick={() => start('casual', dontShow)}>{t('🍻 Casual · free')}</button>
+          <button onClick={() => start('public', dontShow)}>{t('🌐 Public')}</button>
+          <button onClick={() => start('named', dontShow)}>{t('🎯 Direct')}</button>
         </div>}
-        <label className="tourCheck"><input type="checkbox" checked={dontShow} onChange={e => setDontShow(e.target.checked)} /> Don’t show again <span>(unchecked = tour shows every open; reopen anytime via 🍻 How)</span></label>
+        <label className="tourCheck"><input type="checkbox" checked={dontShow} onChange={e => setDontShow(e.target.checked)} /> {t('Don’t show again')} <span>{t('(unchecked = tour shows every open; reopen anytime via 🍻 How)')}</span></label>
         <div className="heroBtns tourBtns">
-          <button className="ghost" onClick={() => onClose(dontShow)}>Skip</button>
-          {step > 0 && <button className="ghost" onClick={() => setStep(step - 1)}>Back</button>}
+          <button className="ghost" onClick={() => onClose(dontShow)}>{t('Skip')}</button>
+          {step > 0 && <button className="ghost" onClick={() => setStep(step - 1)}>{t('Back')}</button>}
           {last
-            ? <button className="primary" onClick={() => onClose(dontShow)}>⚖️ Enter the tavern</button>
-            : <button className="primary" onClick={() => setStep(step + 1)}>Next ›</button>}
+            ? <button className="primary" onClick={() => onClose(dontShow)}>{t('⚖️ Enter the tavern')}</button>
+            : <button className="primary" onClick={() => setStep(step + 1)}>{t('Next ›')}</button>}
         </div>
       </div>
     </div>
   )
 }
 
-function CaseCard({ c, account, onOpen }: { c: CaseT; account: string; onOpen: () => void }) {
+function CaseCard({ c, account, onOpen, lang }: { c: CaseT; account: string; onOpen: () => void; lang: Lang }) { const t=(e:string)=>tr(lang,e)
   const mine = account && [c.party_a, c.party_b].some(a => a.toLowerCase() === account.toLowerCase())
   return (
     <button className="card" onClick={onOpen}>
-      <div className="cardTop"><span className="caseNo">Case #{c.case_id}</span>{c.is_casual && <span className="badge casual">🍻 Casual · practice</span>}{c.is_public && <span className="badge public">🌐 Public challenge</span>}<span className={`badge ${c.status.toLowerCase()}`}>{isPublicOpen(c) ? '🌐 Waiting for a challenger' : statusLabel[c.status] || c.status}</span></div>
+      <div className="cardTop"><span className="caseNo">{t('Case')} #{c.case_id}</span>{c.is_casual && <span className="badge casual">{t('🍻 Casual · practice')}</span>}{c.is_public && <span className="badge public">{t('🌐 Public challenge')}</span>}<span className={`badge ${c.status.toLowerCase()}`}>{isPublicOpen(c) ? t('🌐 Waiting for a challenger') : statusLabel(lang, c.status)}</span></div>
       <h3>{c.title}</h3>
-      <p className="versus"><span>A {short(c.party_a)}</span><b>vs</b><span>{isZero(c.party_b) ? 'B — waiting for a challenger…' : `B ${short(c.party_b)}`}</span>{mine && <em>· yours</em>}</p>
-      <div className="cardMeta"><span>{c.is_casual ? '🍻 No stake — practice verdict' : `🪙 ${fmtGen(c.stake)} GEN each`}</span><span>{c.status === 'SETTLED' ? `Verdict ${c.verdict} · ${c.confidence}%` : timeLeft(c.deadline)}</span></div>
+      <p className="versus"><span>A {short(c.party_a)}</span><b>vs</b><span>{isZero(c.party_b) ? 'B — waiting for a challenger…' : `B ${short(c.party_b)}`}</span>{mine && <em>{t('· yours')}</em>}</p>
+      <div className="cardMeta"><span>{c.is_casual ? t('🍻 No stake — practice verdict') : `🪙 ${fmtGen(c.stake)} GEN ${t('GEN each').replace('GEN ','')}`}</span><span>{c.status === 'SETTLED' ? `${t('Verdict')} ${c.verdict} · ${c.confidence}%` : timeLeft(c.deadline)}</span></div>
       {c.status === 'SETTLED' && <p className="reasoning">“{c.reasoning}”</p>}
     </button>
   )
@@ -500,24 +500,27 @@ const EVIDENCE_TEMPLATES = [
   { id: 'witness', label: 'Witnesses', text: 'People who saw this happen: [names / handles]. What they saw: [short summary].' },
   { id: 'other', label: '✍️ Other — write my own', text: '' },
 ]
-function TemplatePicker({ label, options, value, onPick }: any) {
+function TemplatePicker({ label, options, value, onPick, lang }: any) {
   return (
     <label>{label}
       <select value={value} onChange={e => onPick(e.target.value)}>
-        <option value="">Choose a template…</option>
+        <option value="">{tr(lang,'Choose a template…')}</option>
         {options.map((o: any) => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
     </label>
   )
 }
 
-function OpenCase({ account, connect, busy, write, done, initialMode }: any) {
+function OpenCase({ account, connect, busy, write, done, initialMode, lang }: any) { const t=(e:string)=>tr(lang,e)
   const [mode, setMode] = useState<'casual' | 'public' | 'named'>(initialMode || 'casual')
   const [f, setF] = useState({ opponent: '', title: '', claim: '', evidence: '', stake: '1', window: '86400' })
   const [tpl, setTpl] = useState({ category: '', claim: '', evidence: '' })
-  const pickCategory = (id: string) => { setTpl({ ...tpl, category: id }); const c = CATEGORIES.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, title: c.title, claim: c.claim, evidence: c.evidence })) }
-  const pickClaim = (id: string) => { setTpl({ ...tpl, claim: id }); const c = CLAIM_TEMPLATES.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, claim: c.text })) }
-  const pickEvidence = (id: string) => { setTpl({ ...tpl, evidence: id }); const c = EVIDENCE_TEMPLATES.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, evidence: c.text })) }
+  const cats = CATEGORIES.map(c => lang==='id' && CATEGORIES_ID[c.id] ? { ...c, ...CATEGORIES_ID[c.id] } : c)
+  const claimTpls = CLAIM_TEMPLATES.map(c => lang==='id' && CLAIM_TEMPLATES_ID[c.id] ? { ...c, ...CLAIM_TEMPLATES_ID[c.id] } : c)
+  const evTpls = EVIDENCE_TEMPLATES.map(c => lang==='id' && EVIDENCE_TEMPLATES_ID[c.id] ? { ...c, ...EVIDENCE_TEMPLATES_ID[c.id] } : c)
+  const pickCategory = (id: string) => { setTpl({ ...tpl, category: id }); const c = cats.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, title: c.title, claim: c.claim, evidence: c.evidence })) }
+  const pickClaim = (id: string) => { setTpl({ ...tpl, claim: id }); const c = claimTpls.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, claim: c.text })) }
+  const pickEvidence = (id: string) => { setTpl({ ...tpl, evidence: id }); const c = evTpls.find(x => x.id === id); if (c && id !== 'other') setF(prev => ({ ...prev, evidence: c.text })) }
   const set = (k: string, v: string) => setF({ ...f, [k]: v })
   const casual = mode === 'casual'
   const submit = async () => {
@@ -539,42 +542,41 @@ function OpenCase({ account, connect, busy, write, done, initialMode }: any) {
   }
   return (
     <main className="panel">
-      <h2>⚖️ Open a case</h2>
+      <h2>{t('⚖️ Open a case')}</h2>
       <div className="filters" role="tablist" aria-label="Case mode">
-        <button className={mode === 'casual' ? 'active' : ''} onClick={() => setMode('casual')}>🍻 Casual · free practice</button>
-        <button className={mode === 'public' ? 'active' : ''} onClick={() => setMode('public')}>🌐 Public challenge</button>
-        <button className={mode === 'named' ? 'active' : ''} onClick={() => setMode('named')}>🎯 Direct challenge</button>
+        <button className={mode === 'casual' ? 'active' : ''} onClick={() => setMode('casual')}>{t('🍻 Casual · free practice')}</button>
+        <button className={mode === 'public' ? 'active' : ''} onClick={() => setMode('public')}>{t('🌐 Public challenge')}</button>
+        <button className={mode === 'named' ? 'active' : ''} onClick={() => setMode('named')}>{t('🎯 Direct challenge')}</button>
       </div>
       {casual
-        ? <p className="muted">🍻 <b>Casual dispute — learn without staking.</b> No GEN is locked and there is no payout; the AI judge still hears both sides and gives a practice verdict. Leave the opponent blank for a public practice table, or name one wallet. One casual case per wallet every 5 minutes (anti-spam). Your claim and evidence are public before B answers.</p>
-        : <p className="muted">You stake first. Your opponent must match the exact same stake to accept — symmetric, Robin Hood style. If nobody accepts before the deadline, you reclaim your stake.</p>}
-      {!account && <button className="primary wide" onClick={connect}>Connect wallet first</button>}
+        ? <p className="muted">{t('🍻 Casual dispute — learn without staking. No GEN is locked and there is no payout; the AI judge still hears both sides and gives a practice verdict. Leave the opponent blank for a public practice table, or name one wallet. One casual case per wallet every 5 minutes (anti-spam). Your claim and evidence are public before B answers.')}</p>
+        : <p className="muted">{t('You stake first. Your opponent must match the exact same stake to accept — symmetric, Robin Hood style. If nobody accepts before the deadline, you reclaim your stake.')}</p>}
+      {!account && <button className="primary wide" onClick={connect}>{t('Connect wallet first')}</button>}
       {mode === 'public'
         ? <p className="muted">🌐 No address needed: your challenge appears in the public list and the <b>first wallet to match your stake becomes Party B</b> — share the case link after opening. Honest note: your claim and evidence are public before B stakes, so a challenger argues with full knowledge of your hand. You cannot accept your own challenge.</p>
-        : <label>{casual ? 'Opponent address (optional — blank = public practice table)' : 'Opponent address (Party B)'}<input value={f.opponent} onChange={e => set('opponent', e.target.value)} placeholder="0x…" autoComplete="off" /></label>}
-      <p className="muted">🌍 <b>Multilingual:</b> write your claim and evidence in any language — English, Bahasa Indonesia, anything. The AI judge reads it and writes its reasoning back in your language.</p>
+        : <label>{t(casual ? 'Opponent address (optional — blank = public practice table)' : 'Opponent address (Party B)')}<input value={f.opponent} onChange={e => set('opponent', e.target.value)} placeholder="0x…" autoComplete="off" /></label>}
       <div className="templateBox">
-        <h3>📋 Start from a template</h3>
-        <p className="muted">Pick a category and the form fills itself. Edit anything before sending, or choose <b>Other</b> and write your own.</p>
-        <TemplatePicker label="Dispute category" options={CATEGORIES} value={tpl.category} onPick={pickCategory} />
+        <h3>{t('📋 Start from a template')}</h3>
+        <p className="muted">{t('Pick a category and the form fills itself. Edit anything before sending, or choose')} <b>{lang==='id'?'Lainnya':'Other'}</b> {t('and write your own.')}</p>
+        <TemplatePicker lang={lang} label={t('Dispute category')} options={cats} value={tpl.category} onPick={pickCategory} />
         <div className="row">
-          <TemplatePicker label="Claim template" options={CLAIM_TEMPLATES} value={tpl.claim} onPick={pickClaim} />
-          <TemplatePicker label="Evidence template" options={EVIDENCE_TEMPLATES} value={tpl.evidence} onPick={pickEvidence} />
+          <TemplatePicker lang={lang} label={t('Claim template')} options={claimTpls} value={tpl.claim} onPick={pickClaim} />
+          <TemplatePicker lang={lang} label={t('Evidence template')} options={evTpls} value={tpl.evidence} onPick={pickEvidence} />
         </div>
       </div>
-      <label>Title <span>{f.title.length}/120</span><input value={f.title} maxLength={120} onChange={e => set('title', e.target.value)} placeholder="Who paid for the tavern round?" /></label>
-      <label>Your claim <span>{f.claim.length}/1000</span><textarea value={f.claim} maxLength={1000} rows={3} onChange={e => set('claim', e.target.value)} placeholder="State what happened and what you are owed — any language 🌍" /></label>
-      <label>Your evidence <span>{f.evidence.length}/2000 · public on-chain</span><textarea value={f.evidence} maxLength={2000} rows={4} onChange={e => set('evidence', e.target.value)} placeholder="Receipts, timestamps, witnesses — text only, no private data." /></label>
+      <label>{t('Title')} <span>{f.title.length}/120</span><input value={f.title} maxLength={120} onChange={e => set('title', e.target.value)} placeholder={t('Who paid for the tavern round?')} /></label>
+      <label>{t('Your claim')} <span>{f.claim.length}/1000</span><textarea value={f.claim} maxLength={1000} rows={3} onChange={e => set('claim', e.target.value)} placeholder={t('State what happened and what you are owed — any language 🌍')} /></label>
+      <label>{t('Your evidence')} <span>{f.evidence.length}/2000 {t('· public on-chain')}</span><textarea value={f.evidence} maxLength={2000} rows={4} onChange={e => set('evidence', e.target.value)} placeholder={t('Receipts, timestamps, witnesses — text only, no private data.')} /></label>
       <div className="row">
-        {!casual && <label>Stake (GEN)<input value={f.stake} inputMode="decimal" onChange={e => set('stake', e.target.value)} /></label>}
-        <label>Response window<select value={f.window} onChange={e => set('window', e.target.value)}><option value="3600">1 hour</option><option value="21600">6 hours</option><option value="86400">1 day</option><option value="259200">3 days</option><option value="604800">7 days</option></select></label>
+        {!casual && <label>{t('Stake (GEN)')}<input value={f.stake} inputMode="decimal" onChange={e => set('stake', e.target.value)} /></label>}
+        <label>{t('Response window')}<select value={f.window} onChange={e => set('window', e.target.value)}><option value="3600">{t('1 hour')}</option><option value="21600">{t('6 hours')}</option><option value="86400">{t('1 day')}</option><option value="259200">{t('3 days')}</option><option value="604800">{t('7 days')}</option></select></label>
       </div>
-      <button className="primary wide" disabled={!!busy || !f.title || !f.claim || !f.evidence} onClick={submit}>{busy || (casual ? '🍻 Open casual dispute (free)' : mode === 'public' ? '🌐 Stake & open public challenge' : '🎯 Stake & open direct challenge')}</button>
+      <button className="primary wide" disabled={!!busy || !f.title || !f.claim || !f.evidence} onClick={submit}>{busy || t(casual ? '🍻 Open casual dispute (free)' : mode === 'public' ? '🌐 Stake & open public challenge' : '🎯 Stake & open direct challenge')}</button>
     </main>
   )
 }
 
-function CaseDetail({ c, account, busy, write, close, connect, showNotice }: any) {
+function CaseDetail({ c, account, busy, write, close, connect, showNotice, lang }: any) { const t=(e:string)=>tr(lang,e)
   const [claim, setClaim] = useState(''); const [evidence, setEvidence] = useState(''); const [newEvidence, setNewEvidence] = useState('')
   const me = account?.toLowerCase(); const isA = me === c.party_a.toLowerCase(); const isB = !isZero(c.party_b) && me === c.party_b.toLowerCase()
   const publicOpen = isPublicOpen(c)
@@ -583,83 +585,70 @@ function CaseDetail({ c, account, busy, write, close, connect, showNotice }: any
   return (
     <div className="overlay" onClick={close}>
       <div className="sheet" onClick={e => e.stopPropagation()}>
-        <button className="closeX" aria-label="Close" onClick={close}>×</button>
-        <p className="caseNo">Case #{c.case_id}{c.is_casual ? ' · 🍻 Casual practice' : ''}{c.is_public ? ' · 🌐 Public challenge' : ''} · {publicOpen ? '🌐 Waiting for a challenger' : statusLabel[c.status] || c.status} · {timeLeft(c.deadline)}</p>
+        <button className="closeX" aria-label={t('Close')} onClick={close}>×</button>
+        <p className="caseNo">{t('Case')} #{c.case_id}{c.is_casual ? t('· 🍻 Casual practice') : ''}{c.is_public ? t('· 🌐 Public challenge') : ''} · {publicOpen ? t('🌐 Waiting for a challenger') : statusLabel(lang, c.status)} · {timeLeft(c.deadline)}</p>
         <h2>{c.title}</h2>
         <p className="muted">{c.is_casual ? '🍻 Casual practice — no stake locked, no payout, verdict for learning' : `🪙 ${fmtGen(c.stake)} GEN staked by each side · pot ${fmtGen(BigInt(c.stake) * 2n)} GEN · no fee`}</p>
         <div className="heroBtns">
-          <button className="ghost" onClick={async () => showNotice(await copyText(`${window.location.origin}${window.location.pathname}?case=${c.case_id}`) ? 'ok' : 'err', publicOpen ? 'Challenge link copied — share it, first to accept becomes Party B 📨' : 'Case link copied — send it to your opponent 📨')}>📋 Copy case link</button>
-          <button className="ghost" onClick={async () => showNotice(await copyText(c.party_a) ? 'ok' : 'err', `Party A address copied: ${short(c.party_a)}`)}>📋 A address</button>
-          {!isZero(c.party_b) && <button className="ghost" onClick={async () => showNotice(await copyText(c.party_b) ? 'ok' : 'err', `Party B address copied: ${short(c.party_b)}`)}>📋 B address</button>}
+          <button className="ghost" onClick={async () => showNotice(await copyText(`${window.location.origin}${window.location.pathname}?case=${c.case_id}`) ? 'ok' : 'err', publicOpen ? 'Challenge link copied — share it, first to accept becomes Party B 📨' : 'Case link copied — send it to your opponent 📨')}>{t('📋 Copy case link')}</button>
+          <button className="ghost" onClick={async () => showNotice(await copyText(c.party_a) ? 'ok' : 'err', `Party A address copied: ${short(c.party_a)}`)}>{t('📋 A address')}</button>
+          {!isZero(c.party_b) && <button className="ghost" onClick={async () => showNotice(await copyText(c.party_b) ? 'ok' : 'err', `Party B address copied: ${short(c.party_b)}`)}>{t('📋 B address')}</button>}
         </div>
         <div className="sides">
-          <section><h3>Party A {isA && '(you)'}</h3><p className="addr">{short(c.party_a)}</p><b>Claim</b><p>{c.claim_a}</p><b>Evidence</b><p>{c.evidence_a}</p></section>
-          <section><h3>Party B {isB && '(you)'}</h3>{isZero(c.party_b) ? <p className="muted">🌐 Waiting for a challenger — the first wallet to match the stake takes this seat.</p> : <><p className="addr">{short(c.party_b)}</p>{c.claim_b ? <><b>Claim</b><p>{c.claim_b}</p><b>Evidence</b><p>{c.evidence_b}</p></> : <p className="muted">Has not accepted yet.</p>}</>}</section>
+          <section><h3>{t('Party A')} {isA && t('(you)')}</h3><p className="addr">{short(c.party_a)}</p><b>{t('Claim')}</b><p>{c.claim_a}</p><b>{t('Evidence')}</b><p>{c.evidence_a}</p></section>
+          <section><h3>{t('Party B')} {isB && t('(you)')}</h3>{isZero(c.party_b) ? <p className="muted">{t('🌐 Waiting for a challenger — the first wallet to match the stake takes this seat.')}</p> : <><p className="addr">{short(c.party_b)}</p>{c.claim_b ? <><b>{t('Claim')}</b><p>{c.claim_b}</p><b>{t('Evidence')}</b><p>{c.evidence_b}</p></> : <p className="muted">{t('Has not accepted yet.')}</p>}</>}</section>
         </div>
 
         {c.status === 'SETTLED' && (
           <div className="verdict">
-            <h3>⚖️ Verdict: {c.verdict === 'SPLIT' ? (c.is_casual ? 'SPLIT — evenly balanced' : 'SPLIT — stakes refunded') : c.is_casual ? `Party ${c.verdict} wins the argument` : `Party ${c.verdict} wins the pot`}</h3>
-            <p>Judge confidence {c.confidence}%</p><p>“{c.reasoning}”</p>
-            <p className="muted">{c.is_casual ? '🍻 Casual practice verdict — no GEN was staked, so there is no payout.' : `Payout status: ${c.payout_status === 'PAYOUT_DISPATCHED' ? 'dispatched — lands after finalization (check the explorer)' : c.payout_status || '—'}`}</p>
+            <h3>{t('⚖️ Verdict:')} {c.verdict === 'SPLIT' ? t(c.is_casual ? 'SPLIT — evenly balanced' : 'SPLIT — stakes refunded') : `${t('Party '+(c.verdict))} ${t(c.is_casual ? 'wins the argument' : 'wins the pot')}`}</h3>
+            <p>{t('Judge confidence')} {c.confidence}%</p><p>“{c.reasoning}”</p>
+            <p className="muted">{c.is_casual ? t('🍻 Casual practice verdict — no GEN was staked, so there is no payout.') : `${t('Payout status:')} ${c.payout_status === 'PAYOUT_DISPATCHED' ? t('dispatched — lands after finalization (check the explorer)') : c.payout_status || '—'}`}</p>
           </div>
         )}
-        {c.status === 'REFUNDED' && <div className="verdict"><h3>↩️ Refunded</h3><p>Party B never accepted, so Party A reclaimed the stake. Payout dispatched — lands after finalization.</p></div>}
-        {c.status === 'EXPIRED' && <div className="verdict"><h3>🍂 Expired</h3><p>Nobody accepted this casual practice case before the deadline. Nothing was staked, nothing to refund.</p></div>}
+        {c.status === 'REFUNDED' && <div className="verdict"><h3>{t('↩️ Refunded')}</h3><p>{t('Party B never accepted, so Party A reclaimed the stake. Payout dispatched — lands after finalization.')}</p></div>}
+        {c.status === 'EXPIRED' && <div className="verdict"><h3>{t('🍂 Expired')}</h3><p>{t('Nobody accepted this casual practice case before the deadline. Nothing was staked, nothing to refund.')}</p></div>}
 
-        {!account && (c.status === 'OPEN' || c.status === 'READY') && <button className="primary wide" onClick={connect}>Connect wallet to act</button>}
+        {!account && (c.status === 'OPEN' || c.status === 'READY') && <button className="primary wide" onClick={connect}>{t('Connect wallet to act')}</button>}
 
         {canAccept && !expired && (
-          <div className="actionBox"><h3>{c.is_casual ? '🍻 Accept the casual dispute (free)' : publicOpen ? '🌐 Accept the public challenge' : 'Accept & match the stake'}</h3>
-            {publicOpen && <p className="muted">First to accept becomes Party B.{c.is_casual ? ' No stake — practice verdict only.' : ' Stake must match exactly; if someone beat you to the seat, your transaction reverts and your GEN is not escrowed.'}</p>}
-            <label>Your counter-claim <span>{claim.length}/1000</span><textarea rows={3} maxLength={1000} value={claim} onChange={e => setClaim(e.target.value)} /></label>
-            <label>Your evidence <span>{evidence.length}/2000 · public</span><textarea rows={4} maxLength={2000} value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
-            <button className="primary wide" disabled={!!busy || !claim || !evidence} onClick={() => write('Accept case', 'accept_case', [BigInt(c.case_id), claim, evidence], BigInt(c.stake))}>{busy || (c.is_casual ? '🍻 Accept for free & answer' : `Stake ${fmtGen(c.stake)} GEN & accept`)}</button>
+          <div className="actionBox"><h3>{t(c.is_casual ? '🍻 Accept the casual dispute (free)' : publicOpen ? '🌐 Accept the public challenge' : 'Accept & match the stake')}</h3>
+            {publicOpen && <p className="muted">{t('First to accept becomes Party B.')}{t(c.is_casual ? ' No stake — practice verdict only.' : ' Stake must match exactly; if someone beat you to the seat, your transaction reverts and your GEN is not escrowed.')}</p>}
+            <label>{t('Your counter-claim')} <span>{claim.length}/1000</span><textarea rows={3} maxLength={1000} value={claim} onChange={e => setClaim(e.target.value)} /></label>
+            <label>{t('Your evidence')} <span>{evidence.length}/2000 {t('· public')}</span><textarea rows={4} maxLength={2000} value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
+            <button className="primary wide" disabled={!!busy || !claim || !evidence} onClick={() => write('Accept case', 'accept_case', [BigInt(c.case_id), claim, evidence], BigInt(c.stake))}>{busy || (c.is_casual ? t('🍻 Accept for free & answer') : `${t('Stake')} ${fmtGen(c.stake)} ${t('GEN & accept')}`)}</button>
           </div>
         )}
         {c.status === 'OPEN' && !expired && account && !canAccept && (publicOpen
-          ? <p className="muted">🌐 Your public challenge is live — share the case link above; the first wallet to match your stake becomes Party B. You cannot accept your own challenge.</p>
+          ? <p className="muted">{t('🌐 Your public challenge is live — share the case link above; the first wallet to match your stake becomes Party B. You cannot accept your own challenge.')}</p>
           : <p className="muted">⏳ Waiting for Party B ({short(c.party_b)}) to accept — only the named opponent can accept. Send them the case link above 📨</p>)}
-        {c.status === 'OPEN' && expired && <button className="primary wide" disabled={!!busy} onClick={() => write('Reclaim stake', 'reclaim_timeout', [BigInt(c.case_id)])}>{busy || (c.is_casual ? 'Deadline passed — close casual case' : 'Deadline passed — reclaim stake to Party A')}</button>}
+        {c.status === 'OPEN' && expired && <button className="primary wide" disabled={!!busy} onClick={() => write('Reclaim stake', 'reclaim_timeout', [BigInt(c.case_id)])}>{busy || t(c.is_casual ? 'Deadline passed — close casual case' : 'Deadline passed — reclaim stake to Party A')}</button>}
         {c.status === 'READY' && (
-          <div className="actionBox"><h3>{c.is_casual ? 'Both sides have spoken' : 'Both sides have staked'}</h3>
-            <p className="muted">Anyone can call the judge. Validators each run the prompt independently and must agree on A, B, or SPLIT.</p>
-            <button className="primary wide" disabled={!!busy} onClick={() => write('Settle case', 'settle', [BigInt(c.case_id)])}>{busy || '⚖️ Call the tavern judge'}</button>
+          <div className="actionBox"><h3>{t(c.is_casual ? 'Both sides have spoken' : 'Both sides have staked')}</h3>
+            <p className="muted">{t('Anyone can call the judge. Validators each run the prompt independently and must agree on A, B, or SPLIT.')}</p>
+            <button className="primary wide" disabled={!!busy} onClick={() => write('Settle case', 'settle', [BigInt(c.case_id)])}>{busy || t('⚖️ Call the tavern judge')}</button>
           </div>
         )}
         {(c.status === 'OPEN' || c.status === 'READY') && (isA || (isB && c.status === 'READY')) && !expired && (
-          <div className="actionBox"><h3>Update your evidence</h3>
-            <label>New evidence <span>{newEvidence.length}/2000</span><textarea rows={3} maxLength={2000} value={newEvidence} onChange={e => setNewEvidence(e.target.value)} /></label>
-            <button className="ghost wide" disabled={!!busy || !newEvidence} onClick={() => write('Update evidence', 'submit_evidence', [BigInt(c.case_id), newEvidence])}>Submit evidence</button>
+          <div className="actionBox"><h3>{t('Update your evidence')}</h3>
+            <label>{t('New evidence')} <span>{newEvidence.length}/2000</span><textarea rows={3} maxLength={2000} value={newEvidence} onChange={e => setNewEvidence(e.target.value)} /></label>
+            <button className="ghost wide" disabled={!!busy || !newEvidence} onClick={() => write('Update evidence', 'submit_evidence', [BigInt(c.case_id), newEvidence])}>{t('Submit evidence')}</button>
           </div>
         )}
-        <a className="explorerLink" href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">Contract on StudioNet explorer ↗</a>
+        <a className="explorerLink" href={`${EXPLORER}/address/${CONTRACT}`} target="_blank" rel="noreferrer">{t('Contract on StudioNet explorer ↗')}</a>
       </div>
     </div>
   )
 }
 
-function How({ replayTour }: any) {
+function How({ replayTour, lang }: any) { const t=(e:string)=>tr(lang,e)
   return (
     <main className="panel how">
-      <h2>🍻 How Tavern Judge works</h2>
-      <button className="primary" onClick={replayTour}>🍻 Replay the 30-second tour</button>
-      <ol>
-        <li><b>Pick a mode</b> — 🍻 <b>Casual</b> (free practice, no stake, no payout), 🌐 <b>Public challenge</b> (open table, first to match the stake is Party B), or 🎯 <b>Direct challenge</b> (one named wallet).</li>
-        <li><b>Open</b> — Party A writes a claim + evidence in <b>any language</b> 🌍 and stakes GEN (except casual, which stakes nothing).</li>
-        <li><b>Accept</b> — Party B (the named opponent, or the first wallet to take a public challenge) stakes <i>exactly the same</i> and answers with a counter-claim. Symmetric stakes, no rich-side advantage. A public challenger sees A's evidence before staking, so they argue with full knowledge — choose the mode knowingly.</li>
-        <li><b>Judge</b> — anyone calls settle. GenLayer validators each run the AI judge prompt independently; consensus is on the verdict enum only: <b>A</b>, <b>B</b>, or <b>SPLIT</b>.</li>
-        <li><b>Payout</b> — winner takes both stakes, SPLIT refunds each side. Casual cases pay nothing — the verdict itself is the prize. No platform fee, and there is no admin who can touch the escrow — not even the deployer.</li>
-        <li><b>Timeout</b> — if nobody accepts before the deadline, A reclaims the stake (casual cases simply expire).</li>
-        <li><b>Multilingual</b> 🌍 — claims and evidence can be in any language; the judge reasons back in the language of the claims. A real Indonesian casual case settled with Indonesian reasoning.</li>
-      </ol>
-      <h3>Honest limits</h3>
-      <ul>
-        <li>StudioNet testnet: GEN has no real value. This is not a court or legal arbitration.</li>
-        <li>Evidence is public on-chain text. The judge treats it as untrusted data (prompt-injection resistant, never proven impossible).</li>
-        <li>“Payout dispatched” means the transfer was emitted; it lands after finalization.</li>
-        <li>Need test GEN? Tap the 💧 icon at the top and choose “Get 10 test GEN” (or the official Studio faucet) — it calls the same StudioNet faucet RPC as the Studio 💧 button. Testnet GEN only, no real monetary value.</li>
-      </ul>
+      <h2>{t('🍻 How Tavern Judge works')}</h2>
+      <button className="primary" onClick={replayTour}>{t('🍻 Replay the 30-second tour')}</button>
+      <ol>{(lang==='id'?HOW_ID:HOW_EN).map((h,i)=><li key={i} dangerouslySetInnerHTML={{__html:h}} />)}</ol>
+      <h3>{t('Honest limits')}</h3>
+      <ul>{(lang==='id'?LIMITS_ID:LIMITS_EN).map((h,i)=><li key={i} dangerouslySetInnerHTML={{__html:h}} />)}</ul>
     </main>
   )
 }
