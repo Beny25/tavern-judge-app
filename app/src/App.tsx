@@ -46,6 +46,17 @@ const statusLabel = (lang: Lang, st: string) => tr(lang, ({ OPEN: '⏳ Awaiting 
 const isZero = (a?: string) => !a || a.toLowerCase() === ZERO
 const isPublicOpen = (c: CaseT) => c.status === 'OPEN' && isZero(c.party_b)
 
+function RefreshButton({ lang, state, onClick, className }: { lang: Lang; state: 'idle'|'loading'|'ok'|'err'; onClick: () => void; className?: string }) {
+  const t = (en: string) => tr(lang, en)
+  const icon = state === 'ok' ? '✓' : state === 'err' ? '⚠' : '↻'
+  const label = state === 'loading' ? t('Refreshing…') : state === 'ok' ? t('Up to date') : state === 'err' ? t('Refresh failed') : t('Refresh')
+  return (
+    <button className={`refresh ${state} ${className || ''}`} onClick={onClick} disabled={state === 'loading'} aria-busy={state === 'loading'} aria-live="polite">
+      <span className={`refreshIcon${state === 'loading' ? ' spinning' : ''}`} aria-hidden="true">{icon}</span> {label}
+    </button>
+  )
+}
+
 export default function App() {
   const [cases, setCases] = useState<CaseT[]>(() => { try { return JSON.parse(localStorage.getItem('tavern-judge-app:cases-v3') || '[]') } catch { return [] } })
   const [loading, setLoading] = useState(true)
@@ -59,6 +70,9 @@ export default function App() {
   const [claiming, setClaiming] = useState(false)
   const [total, setTotal] = useState(0)
   const [loadingOlder, setLoadingOlder] = useState(false)
+  const [refreshState, setRefreshState] = useState<'idle'|'loading'|'ok'|'err'>('idle')
+  const [lastUpdated, setLastUpdated] = useState<Date|null>(null)
+  const refreshTimer = useRef<number|undefined>(undefined)
   const [filter, setFilter] = useState<'all' | 'mine' | 'open' | 'ready' | 'settled'>('all')
   const [openMode, setOpenMode] = useState<'casual' | 'public' | 'named'>('casual')
   const [musicOn, setMusicOn] = useState(false)
@@ -154,7 +168,7 @@ export default function App() {
     try {
       const count: any = await readClient.readContract({ address: CONTRACT, functionName: 'get_case_count', args: [] })
       const totalCount = Number(count); setTotal(totalCount)
-      if (totalCount === 0) { setCases([]); setLoadError(''); return }
+      if (totalCount === 0) { setCases([]); setLoadError(''); setLastUpdated(new Date()); return true }
       const offset = Math.max(0, totalCount - 50)
       const rows: any = await readClient.readContract({ address: CONTRACT, functionName: 'get_cases', args: [BigInt(offset), 50n] })
       const fresh = (rows as any[]).map(normCase)
@@ -164,11 +178,28 @@ export default function App() {
         const merged = [...byId.values()].sort((a, b) => b.case_id - a.case_id)
         try { localStorage.setItem('tavern-judge-app:cases-v3', JSON.stringify(merged)) } catch {}
         return merged
-      }); setLoadError('')
+      }); setLoadError(''); setLastUpdated(new Date()); return true
     } catch (e: any) {
-      setLoadError('Could not reach StudioNet right now. Showing last known cases — tap Refresh to retry.')
+      setLoadError('Could not reach StudioNet right now. Showing last known cases — tap Refresh to retry.'); return false
     } finally { setLoading(false) }
   }, [])
+
+  // Manual refresh feedback (Vanilla 15 Dec: button looked dead, no blink).
+  // Icon spins + label changes while loading, then a brief ok/err state.
+  // Minimum 600ms spin so even instant responses visibly register; data
+  // itself is shown as soon as load() resolves, never delayed.
+  const manualRefresh = useCallback(async () => {
+    if (refreshState === 'loading') return
+    window.clearTimeout(refreshTimer.current)
+    setRefreshState('loading')
+    const started = Date.now()
+    const ok = await load()
+    const wait = Math.max(0, 600 - (Date.now() - started))
+    if (wait) await new Promise((r) => setTimeout(r, wait))
+    setRefreshState(ok ? 'ok' : 'err')
+    refreshTimer.current = window.setTimeout(() => setRefreshState('idle'), 1500)
+  }, [load, refreshState])
+  useEffect(() => () => window.clearTimeout(refreshTimer.current), [])
 
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t) }, [load])
   const loadOlder = async () => {
@@ -376,7 +407,7 @@ export default function App() {
 
 
       {notice && <div className={`notice ${notice.kind}`} role="status"><span>{notice.text}</span>{notice.hash && <a href={`${EXPLORER}/tx/${notice.hash}`} target="_blank" rel="noreferrer">{t('View transaction ↗')}</a>}<button aria-label={t('Close')} onClick={() => setNotice(null)}>×</button></div>}
-      {loadError && <div className="notice err"><span>{loadError}</span><button onClick={load}>{t('Refresh')}</button></div>}
+      {loadError && <div className="notice err"><span>{loadError}</span><RefreshButton lang={lang} state={refreshState} onClick={manualRefresh} /></div>}
 
       <div ref={contentRef} className="contentAnchor" />
       <nav className="tabs" aria-label="Main">
@@ -391,13 +422,13 @@ export default function App() {
             {([['all', 'All'], ['mine', 'Mine'], ['open', 'Awaiting'], ['ready', 'Ready'], ['settled', 'Settled']] as const).map(([k, l]) => (
               <button key={k} className={filter === k ? 'active' : ''} onClick={() => setFilter(k)}>{t(l)}</button>
             ))}
-            <button className="refresh" onClick={load}>↻ Refresh</button>
+            <span className="refreshWrap"><RefreshButton lang={lang} state={refreshState} onClick={manualRefresh} />{lastUpdated && <span className="lastUpdated">{t('Updated')} {lastUpdated.toLocaleTimeString(lang === 'id' ? 'id-ID' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>}</span>
           </div>
           {loading ? <div className="skeleton">{t('Pouring the ale… loading cases from StudioNet')}</div>
             : visible.length === 0 ? <div className="empty">{t('No cases here yet. Open the first dispute at the tavern 🍻')}</div>
             : <div className="grid">{visible.map((c) => <CaseCard key={c.case_id} c={c} account={account} lang={lang} onOpen={() => openDetail(c.case_id)} />)}</div>}
           {filter === 'mine' && !account && <div className="empty">{t('Connect your wallet to see your cases.')}</div>}
-          {cases.length > 0 && Math.min(...cases.map((c) => c.case_id)) > 0 && <button className="ghost wide" disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? t('Loading older cases…') : lang==='id' ? `Muat kasus lama (${cases.length} dari ${total || '…'} tampil)` : `Load older cases (${cases.length} of ${total || '…'} shown)`}</button>}
+          {cases.length > 0 && Math.min(...cases.map((c) => c.case_id)) > 0 && <button className="ghost wide" disabled={loadingOlder} aria-busy={loadingOlder} onClick={loadOlder}>{loadingOlder ? <><span className="refreshIcon spinning" aria-hidden="true">↻</span> {t('Loading older cases…')}</> : lang==='id' ? `Muat kasus lama (${cases.length} dari ${total || '…'} tampil)` : `Load older cases (${cases.length} of ${total || '…'} shown)`}</button>}
         </main>
       )}
 

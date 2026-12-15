@@ -121,3 +121,19 @@ footer a{font-weight:700;text-decoration:none}
 html[data-theme="night"] .errorText{color:#F0A0A0}
 html[data-theme="night"] .fieldError{border-color:#E06565!important;outline-color:rgba(224,101,101,.3)}
 textarea[readonly]{opacity:.85}
+
+/* Refresh feedback (Vanilla 15 Dec: button must blink) */
+.refreshWrap{margin-left:auto;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.filters .refresh{margin-left:0}
+.refresh{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.refreshIcon{display:inline-block;line-height:1;font-size:16px}
+.refreshIcon.spinning{animation:refreshSpin .7s linear infinite}
+@keyframes refreshSpin{to{transform:rotate(360deg)}}
+.refresh.loading{border-color:var(--accent);color:var(--accent)}
+.refresh.ok{border-color:#4E7A3A;color:#3E6B2E;background:#EAF2DF}
+.refresh.err{border-color:#B22234;color:#B22234;background:#FBE7E4}
+html[data-theme="night"] .refresh.ok{background:#22301C;color:#BFE0AC;border-color:#5E8A4A}
+html[data-theme="night"] .refresh.err{background:#3A1E22;color:#F0C4C4;border-color:#E06565}
+.lastUpdated{font-size:12px;color:var(--faint);font-weight:600;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.refreshIcon.spinning{animation:refreshPulse .6s ease-in-out infinite alternate}}
+@keyframes refreshPulse{from{opacity:.35}to{opacity:1}}

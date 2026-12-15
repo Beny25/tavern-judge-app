@@ -19,7 +19,7 @@ const ID: Record<string, string> = {
   'View transaction ↗': 'Lihat transaksi ↗', 'Close': 'Tutup', 'Refresh': 'Muat ulang',
   '⚖️ Cases': '⚖️ Kasus', '＋ Open case': '＋ Buka kasus', '🍻 How it works': '🍻 Cara kerja',
   'All': 'Semua', 'Mine': 'Punyaku', 'Awaiting': 'Menunggu', 'Ready': 'Siap', 'Settled': 'Selesai',
-  '↻ Refresh': '↻ Muat ulang',
+  '↻ Refresh': '↻ Muat ulang', 'Refreshing…': 'Memuat…', 'Up to date': 'Terbaru', 'Refresh failed': 'Gagal memuat', 'Updated': 'Diperbarui',
   'Pouring the ale… loading cases from StudioNet': 'Menuang ale… memuat kasus dari StudioNet',
   'No cases here yet. Open the first dispute at the tavern 🍻': 'Belum ada kasus di sini. Buka sengketa pertama di tavern 🍻',
   'Connect your wallet to see your cases.': 'Hubungkan wallet buat lihat kasusmu.',
