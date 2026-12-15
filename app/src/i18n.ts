@@ -116,6 +116,11 @@ const ID: Record<string, string> = {
   'fill the': 'isi kolom',
   'field above and the evidence text fills itself — or replace the bracket directly in the text.': 'di atas, teks bukti terisi otomatis — atau ganti kurung sikunya langsung di teks.',
   'Tavern Judge tour': 'Tur Tavern Judge',
+  '📋 Answer from a template': '📋 Jawab dari template',
+  'Templates adjusted to this challenge:': 'Template menyesuaikan tantangan ini:',
+  'Pick a counter-claim and the form fills itself. Edit anything before sending, or choose': 'Pilih klaim balasan, form terisi sendiri. Edit apa pun sebelum kirim, atau pilih',
+  'Counter-claim template': 'Template klaim balasan',
+  'Sending…': 'Mengirim…', '✓ Sent — case accepted': '✓ Terkirim — kasus diterima', '⚠ Send failed — try again': '⚠ Gagal kirim — coba lagi',
 }
 export const tr = (lang: Lang, en: string) => (lang === 'id' ? ID[en] || en : en)
 

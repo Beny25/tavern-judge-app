@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/descriptionTemplates.ts","./src/i18n.ts","./src/main.tsx","./src/music.ts","./src/validation.ts","./vite.config.ts"],"version":"5.8.3"}
+{"root":["./src/App.tsx","./src/counterTemplates.ts","./src/descriptionTemplates.ts","./src/i18n.ts","./src/main.tsx","./src/music.ts","./src/validation.ts","./vite.config.ts"],"version":"5.8.3"}

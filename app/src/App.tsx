@@ -3,6 +3,7 @@ import { createClient } from 'genlayer-js'
 import { studionet } from 'genlayer-js/chains'
 import { tr, TOUR_ID, HOW_ID, LIMITS_ID, CATEGORIES_ID, CLAIM_TEMPLATES_ID, EVIDENCE_TEMPLATES_ID, HOW_EN, LIMITS_EN, type Lang } from './i18n'
 import { descriptionOptions } from './descriptionTemplates'
+import { detectChallengeKind, counterTemplates, counterDescriptionOptions, KIND_LABELS } from './counterTemplates'
 import { createTavernMusic, type TavernMusic } from './music'
 import { findPlaceholders, missingReceiptFields, composeReceiptEvidence, fillEvidenceBlanks, syncEvidenceField, blankFieldFor, emptyAutoFills, todayLocalISO, type ReceiptFields, type AutoFills, type FillField } from './validation'
 
@@ -723,13 +724,84 @@ function OpenCase({ account, connect, busy, write, done, initialMode, lang }: an
 }
 
 function CaseDetail({ c, account, busy, write, close, connect, showNotice, lang }: any) { const t=(e:string)=>tr(lang,e)
-  const [claim, setClaim] = useState(''); const [evidence, setEvidence] = useState(''); const [newEvidence, setNewEvidence] = useState('')
+  const [claim, setClaim] = useState(''); const [newEvidence, setNewEvidence] = useState('')
+  // Party B templates (Vanilla 15 Des): counter-claim dropdown adapts to
+  // the challenge kind detected from Party A's title/claim/evidence, the
+  // evidence description dropdown follows the chosen counter template,
+  // and "Other" is free typing. Amount/date/reference are structured
+  // (date auto today, editable; reference optional) and the evidence text
+  // is composed from them, same pattern as Party A's receipt details.
+  const kind = detectChallengeKind(c.title, c.claim_a, c.evidence_a)
+  const counterTpls = counterTemplates(kind, lang)
+  const [counterTpl, setCounterTpl] = useState('')
+  const [descTpl, setDescTpl] = useState('')
+  const [receipt, setReceipt] = useState<ReceiptFields>({ amount: '', date: todayLocalISO(), reference: '', description: '' })
+  const autoRef = useRef<AutoFills>(emptyAutoFills())
+  const [submitState, setSubmitState] = useState<'idle'|'loading'|'ok'|'err'>('idle')
+  const submitTimer = useRef<number|undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(submitTimer.current), [])
+  // A different case is a different challenge: never carry a half-filled
+  // answer (or its templates) over from the previous case.
+  useEffect(() => {
+    setClaim(''); setNewEvidence(''); setCounterTpl(''); setDescTpl('')
+    setReceipt({ amount: '', date: todayLocalISO(), reference: '', description: '' })
+    autoRef.current = emptyAutoFills(); setSubmitState('idle')
+  }, [c.case_id])
+  const evidenceSet = counterTpls.find(x => x.id === counterTpl)?.evidenceSet || 'other'
+  const descTpls = counterDescriptionOptions(counterTpl ? evidenceSet : 'counter-generic', lang)
+  const evidence = composeReceiptEvidence(receipt, lang)
+  const blankToken = (k: FillField) => lang === 'id'
+    ? { amount: '[jumlah]', date: '[tanggal]', reference: '[hash atau nomor]' }[k]
+    : { amount: '[amount]', date: '[date]', reference: '[hash or number]' }[k]
+  const setReceiptField = (k: keyof ReceiptFields, v: string) => {
+    if (k === 'description') { setReceipt({ ...receipt, description: v }); return }
+    // Live-sync into the description text spots this field filled.
+    const synced = syncEvidenceField(receipt.description, k, autoRef.current[k], v, blankToken(k))
+    autoRef.current = { ...autoRef.current, [k]: synced.auto }
+    setReceipt({ ...receipt, [k]: v, description: synced.text })
+  }
+  const pickCounter = (id: string) => {
+    // Template change resets claim + description (no carry-over);
+    // amount/date/reference survive and re-fill the new blanks.
+    setCounterTpl(id); setDescTpl('')
+    const tpl = counterTpls.find(x => x.id === id)
+    setClaim(id === 'other' ? '' : tpl?.text || '')
+    autoRef.current = emptyAutoFills()
+    setReceipt({ ...receipt, description: '' })
+  }
+  const pickDescription = (id: string) => {
+    setDescTpl(id)
+    const d = descTpls.find(x => x.id === id)
+    const filled = fillEvidenceBlanks(id === 'other' ? '' : d?.text || '', receipt)
+    autoRef.current = filled.auto
+    setReceipt({ ...receipt, description: filled.text })
+  }
   const me = account?.toLowerCase(); const isA = me === c.party_a.toLowerCase(); const isB = !isZero(c.party_b) && me === c.party_b.toLowerCase()
   const publicOpen = isPublicOpen(c)
   const canAccept = c.status === 'OPEN' && account && (isB || (publicOpen && !isA))
   const expired = Date.now() / 1000 > c.deadline
-  const bBlocked = findPlaceholders(claim).length > 0 || findPlaceholders(evidence).length > 0
+  const receiptMissing = missingReceiptFields(receipt)
+  const receiptBlanks = findPlaceholders([receipt.amount, receipt.reference, receipt.description].join(' '))
+  const blankFields = [...new Set(receiptBlanks.map(blankFieldFor).filter(Boolean))] as FillField[]
+  const emptyBlankFields = blankFields.filter(k => !receipt[k].trim())
+  const evidenceHint = emptyBlankFields.length
+    ? `${t('fill the')} ${emptyBlankFields.map(k => t(k === 'amount' ? 'Amount' : k === 'date' ? 'Date' : 'Transaction reference (optional)')).join(' + ')} ${t('field above and the evidence text fills itself — or replace the bracket directly in the text.')}`
+    : undefined
+  const bBlocked = findPlaceholders(claim).length > 0 || receiptBlanks.length > 0 || receiptMissing.length > 0
   const newEvBlocked = findPlaceholders(newEvidence).length > 0
+  // Submit feedback like the refresh button: spinning while sending,
+  // brief ok/err state after, so the button never looks dead.
+  const acceptCase = async () => {
+    if (submitState === 'loading') return
+    window.clearTimeout(submitTimer.current)
+    setSubmitState('loading')
+    const started = Date.now()
+    const hash = await write('Accept case', 'accept_case', [BigInt(c.case_id), claim, evidence], BigInt(c.stake))
+    const wait = Math.max(0, 600 - (Date.now() - started))
+    if (wait) await new Promise((r) => setTimeout(r, wait))
+    setSubmitState(hash ? 'ok' : 'err')
+    submitTimer.current = window.setTimeout(() => setSubmitState('idle'), 2500)
+  }
   return (
     <div className="overlay" onClick={close}>
       <div className="sheet" onClick={e => e.stopPropagation()}>
@@ -762,12 +834,31 @@ function CaseDetail({ c, account, busy, write, close, connect, showNotice, lang 
         {canAccept && !expired && (
           <div className="actionBox"><h3>{t(c.is_casual ? '🍻 Accept the casual dispute (free)' : publicOpen ? '🌐 Accept the public challenge' : 'Accept & match the stake')}</h3>
             {publicOpen && <p className="muted">{t('First to accept becomes Party B.')}{t(c.is_casual ? ' No stake — practice verdict only.' : ' Stake must match exactly; if someone beat you to the seat, your transaction reverts and your GEN is not escrowed.')}</p>}
+            {!publicOpen && !c.is_casual && <p className="muted">{t('Stake must match exactly; if someone beat you to the seat, your transaction reverts and your GEN is not escrowed.')}</p>}
+            <div className="templateBox">
+              <h3>{t('📋 Answer from a template')}</h3>
+              <p className="muted">{t('Templates adjusted to this challenge:')} <b>{KIND_LABELS[kind][lang as Lang]}</b>. {t('Pick a counter-claim and the form fills itself. Edit anything before sending, or choose')} <b>{lang==='id'?'Lainnya':'Other'}</b> {t('and write your own.')}</p>
+              <TemplatePicker lang={lang} label={t('Counter-claim template')} options={counterTpls} value={counterTpl} onPick={pickCounter} />
+            </div>
             <label>{t('Your counter-claim')} <span>{claim.length}/1000</span><textarea className={findPlaceholders(claim).length ? 'fieldError' : ''} aria-invalid={findPlaceholders(claim).length > 0} rows={3} maxLength={1000} value={claim} onChange={e => setClaim(e.target.value)} /></label>
             <PlaceholderError lang={lang} text={claim} />
-            <label>{t('Your evidence')} <span>{evidence.length}/2000 {t('· public')}</span><textarea className={findPlaceholders(evidence).length ? 'fieldError' : ''} aria-invalid={findPlaceholders(evidence).length > 0} rows={4} maxLength={2000} value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
-            <PlaceholderError lang={lang} text={evidence} />
+            <div className="templateBox">
+              <h3>{t('🧾 Receipt details')}</h3>
+              <p className="muted">{t('Amount and date are required. Transaction reference is optional — leave it empty if you do not have one.')}</p>
+              <div className="row">
+                <label>{t('Amount (required)')}<input className={!receipt.amount.trim() || emptyBlankFields.includes('amount') || findPlaceholders(receipt.amount).length ? 'fieldError' : ''} aria-invalid={!receipt.amount.trim() || emptyBlankFields.includes('amount')} value={receipt.amount} onChange={e => setReceiptField('amount', e.target.value)} placeholder={t('e.g. 1 GEN')} autoComplete="off" /></label>
+                <label>{t('Date (required)')}<input className={!receipt.date.trim() || emptyBlankFields.includes('date') ? 'fieldError' : ''} aria-invalid={!receipt.date.trim() || emptyBlankFields.includes('date')} type="date" value={receipt.date} onChange={e => setReceiptField('date', e.target.value)} /><span className="muted">{t('Auto-filled today, change if it happened another day')}</span></label>
+              </div>
+              <label>{t('Transaction reference (optional)')}<input className={findPlaceholders(receipt.reference).length ? 'fieldError' : ''} value={receipt.reference} onChange={e => setReceiptField('reference', e.target.value)} placeholder={t('Hash or receipt number — optional')} autoComplete="off" /></label>
+              <TemplatePicker lang={lang} label={t('Description template')} options={descTpls} value={descTpl} onPick={pickDescription} />
+              <label>{t('Description (required)')}<textarea className={!receipt.description.trim() || findPlaceholders(receipt.description).length ? 'fieldError' : ''} aria-invalid={!receipt.description.trim()} rows={3} maxLength={500} value={receipt.description} onChange={e => setReceiptField('description', e.target.value)} placeholder={t('What was it for? Pick a template above or write your own.')} /></label>
+              {receiptMissing.length > 0 && <p className="errorText" role="alert">⛔ {t('Still required:')} <b>{receiptMissing.map(m => t(m === 'amount' ? 'Amount' : m === 'date' ? 'Date' : 'Description')).join(', ')}</b></p>}
+              <PlaceholderError lang={lang} text={[receipt.amount, receipt.reference, receipt.description].join(' ')} hint={evidenceHint} />
+            </div>
+            <label>{t('Your evidence')} <span>{evidence.length}/2000 {t('· public')}</span><textarea rows={4} maxLength={2000} value={evidence} readOnly /></label>
+            <p className="muted">{t('Evidence text is composed from the receipt details above.')}</p>
             {bBlocked && <p className="errorText" role="alert">⛔ {t('Cannot send yet — fill the highlighted template blanks first. Placeholders never go on-chain as evidence.')}</p>}
-            <button className="primary wide" disabled={!!busy || !claim || !evidence || bBlocked} onClick={() => write('Accept case', 'accept_case', [BigInt(c.case_id), claim, evidence], BigInt(c.stake))}>{busy || (c.is_casual ? t('🍻 Accept for free & answer') : `${t('Stake')} ${fmtGen(c.stake)} ${t('GEN & accept')}`)}</button>
+            <button className="primary wide" disabled={!!busy || submitState === 'loading' || !claim || !evidence || bBlocked} aria-busy={submitState === 'loading'} aria-live="polite" onClick={acceptCase}>{submitState === 'loading' ? <><span className="refreshIcon spinning" aria-hidden="true">↻</span> {busy || t('Sending…')}</> : submitState === 'ok' ? t('✓ Sent — case accepted') : submitState === 'err' ? t('⚠ Send failed — try again') : busy || (c.is_casual ? t('🍻 Accept for free & answer') : `${t('Stake')} ${fmtGen(c.stake)} ${t('GEN & accept')}`)}</button>
           </div>
         )}
         {c.status === 'OPEN' && !expired && account && !canAccept && (publicOpen
